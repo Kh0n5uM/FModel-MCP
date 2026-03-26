@@ -1536,9 +1536,7 @@ public class CUE4ParseViewModel : ViewModel
         else TabControl.SelectedTab.SoftReset(entry);
         TabControl.SelectedTab.TitleExtra = "Decompiled";
         TabControl.SelectedTab.Highlighter = AvalonExtensions.HighlighterSelector("cpp");
-
         var pseudo = DecompileToPseudo(entry);
-        // If decompilation failed or produced no output, set an empty document and return false
         if (string.IsNullOrEmpty(pseudo))
         {
             TabControl.SelectedTab.SetDocumentText(string.Empty, false, false);
