@@ -575,5 +575,33 @@ namespace FModel.Settings
             get => _previewTexturesAssetExplorer;
             set => SetProperty(ref _previewTexturesAssetExplorer, value);
         }
+
+        private bool _enableMcp = true;
+        public bool EnableMcp
+        {
+            get => _enableMcp;
+            set => SetProperty(ref _enableMcp, value);
+        }
+
+        private int _mcpPort = 38493;
+        public int McpPort
+        {
+            get => _mcpPort;
+            set => SetProperty(ref _mcpPort, value);
+        }
+
+        private string _mcpToken = string.Empty;
+        public string McpToken
+        {
+            get => _mcpToken;
+            set => SetProperty(ref _mcpToken, value);
+        }
+
+        private int _mcpMaxConcurrentRequests = 2;
+        public int McpMaxConcurrentRequests
+        {
+            get => _mcpMaxConcurrentRequests;
+            set => SetProperty(ref _mcpMaxConcurrentRequests, value);
+        }
     }
 }

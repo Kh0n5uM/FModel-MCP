@@ -35,6 +35,7 @@ using CUE4Parse.UE4.Assets;
 using CUE4Parse.UE4.Assets.Exports;
 using CUE4Parse.UE4.Assets.Exports.Animation;
 using CUE4Parse.UE4.Assets.Exports.CriWare;
+using CUE4Parse.UE4.Assets.Exports.Engine;
 using CUE4Parse.UE4.Assets.Exports.Fmod;
 using CUE4Parse.UE4.Assets.Exports.Material;
 using CUE4Parse.UE4.Assets.Exports.SkeletalMesh;
@@ -150,6 +151,7 @@ public class CUE4ParseViewModel : ViewModel
     public ConfigIni IoStoreOnDemand { get; }
     private Lazy<WwiseProvider> _wwiseProviderLazy;
     public WwiseProvider WwiseProvider => _wwiseProviderLazy.Value;
+    public bool IsWwiseInitialized => _wwiseProviderLazy is not null;
     private Lazy<FModProvider> _fmodProviderLazy;
     public FModProvider FmodProvider => _fmodProviderLazy?.Value;
     private Lazy<CriWareProvider> _criWareProviderLazy;
@@ -1525,7 +1527,11 @@ public class CUE4ParseViewModel : ViewModel
 
         TabControl.SelectedTab.TitleExtra = "Decompiled";
         TabControl.SelectedTab.Highlighter = AvalonExtensions.HighlighterSelector("cpp");
+        TabControl.SelectedTab.SetDocumentText(DecompileToPseudo(entry), false, false);
+    }
 
+    public string DecompileToPseudo(GameFile entry)
+    {
         UClassCookedMetaData cookedMetaData = null;
         try
         {
@@ -1556,14 +1562,18 @@ public class CUE4ParseViewModel : ViewModel
         var cpp = cppList.Count > 1 ? string.Join("\n\n", cppList) : cppList.FirstOrDefault() ?? string.Empty;
         if (entry.Path.Contains("_Verse.uasset"))
         {
-            cpp = Regex.Replace(cpp, "__verse_0x[a-fA-F0-9]{8}_", ""); // UnmangleCasedName
+            cpp = Regex.Replace(cpp, "__verse_0x[a-fA-F0-9]{8}_", "");
         }
-        cpp = Regex.Replace(cpp, @"CallFunc_([A-Za-z0-9_]+)_ReturnValue", "$1");
-        cpp = Regex.Replace(cpp, @"K2Node_DynamicCast_([A-Za-z0-9_]+)", "$1");
-        cpp = Regex.Replace(cpp, @"K2Node_([A-Za-z0-9_]+)", "$1");
 
-        TabControl.SelectedTab.SetDocumentText(cpp, false, false);
-        return true;
+        return Regex.Replace(cpp, @"CallFunc_([A-Za-z0-9_]+)_ReturnValue", "$1");
+    }
+
+    public T? LoadFirstExport<T>(string path) where T : UObject
+    {
+        if (!Provider.TryLoadPackage(path, out var package))
+            return null;
+
+        return package.GetExports().OfType<T>().FirstOrDefault();
     }
 
     private void SaveAndPlaySound(CancellationToken cancellationToken, string fullPath, string ext, byte[] data, bool saveAudio, bool updateUi)

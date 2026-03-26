@@ -201,6 +201,7 @@
                         </MenuItem.Icon>
                     </MenuItem>
                 </MenuItem>
+                <MenuItem Header="MCP" Command="{Binding MenuCommand}" CommandParameter="MCP_Status" />
             </Menu>
 
             <Grid Grid.Column="1">

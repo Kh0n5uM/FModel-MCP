@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using FModel.Mcp;
 using FModel.Services;
 using FModel.Settings;
 using FModel.ViewModels;
@@ -109,6 +110,12 @@ public partial class MainWindow
         await _applicationView.CUE4Parse.Initialize();
         await _applicationView.AesManager.InitAes();
         await _applicationView.UpdateProvider(true);
+        if (UserSettings.Default.EnableMcp)
+        {
+            // Start MCP only after archives/packages are loaded.
+            McpRuntime.Instance.Start();
+            McpRuntime.Instance.Attach(_applicationView.CUE4Parse);
+        }
 #if !DEBUG
         await _applicationView.CUE4Parse.InitInformation();
 #endif

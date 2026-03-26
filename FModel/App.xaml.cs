@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Threading;
 using CUE4Parse;
 using FModel.Framework;
+using FModel.Mcp;
 using FModel.Services;
 using FModel.Settings;
 using Newtonsoft.Json;
@@ -131,8 +132,9 @@ public partial class App
         Log.Information("Culture {SysLang}", CultureInfo.CurrentCulture);
     }
 
-    private void AppExit(object sender, ExitEventArgs e)
+    private async void AppExit(object sender, ExitEventArgs e)
     {
+        await McpRuntime.Instance.StopAsync();
         Log.Information("––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––");
         Log.CloseAndFlush();
         UserSettings.Save();
