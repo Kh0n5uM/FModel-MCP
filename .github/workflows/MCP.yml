@@ -19,6 +19,7 @@ jobs:
         with:
           submodules: 'false'
           fetch-depth: 0
+          token: ${{ secrets.SUBMODULE_TOKEN_FMODEL }}
 
       - name: Checkout CUE4Parse (private)
         uses: actions/checkout@v6
