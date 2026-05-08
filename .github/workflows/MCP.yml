@@ -50,7 +50,7 @@ jobs:
       - name: Publish to MCP Experimental Release
         uses: ncipollo/release-action@v1.20.0
         with:
-          token: ${{ secrets.SUBMODULE_TOKEN_FMODEL }}
+          token: ${{ secrets.GITHUB_TOKEN }}
           name: 'FModel MCP Experimental'
           body: |
             Auto-built from `MCP_dev` @ ${{ github.sha }}
