@@ -81,17 +81,6 @@ public sealed class McpHost
                 return;
             }
 
-            if (!IsAuthorized(context.Request.Headers["Authorization"], _runtime.Token))
-            {
-                context.Response.StatusCode = (int) HttpStatusCode.Unauthorized;
-                await WriteJsonAsync(context.Response, new McpResponse
-                {
-                    Ok = false,
-                    Error = new McpError { Code = "unauthorized", Message = "Missing or invalid bearer token." }
-                }).ConfigureAwait(false);
-                return;
-            }
-
             string body;
             using (var reader = new StreamReader(context.Request.InputStream, context.Request.ContentEncoding ?? Encoding.UTF8))
             {
@@ -324,18 +313,6 @@ public sealed class McpHost
             return idToken.Value<string>() ?? Guid.NewGuid().ToString("N");
 
         return idToken.ToString(Formatting.None);
-    }
-
-    private static bool IsAuthorized(string? authorizationHeader, string expectedToken)
-    {
-        if (string.IsNullOrWhiteSpace(authorizationHeader))
-            return false;
-
-        var parts = authorizationHeader.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length != 2 || !string.Equals(parts[0], "Bearer", StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        return string.Equals(parts[1], expectedToken, StringComparison.Ordinal);
     }
 
     private static async Task WriteJsonAsync(HttpListenerResponse response, object payload)

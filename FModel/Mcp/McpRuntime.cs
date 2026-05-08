@@ -46,7 +46,6 @@ public sealed class McpRuntime
         }
     }
 
-    public string Token => UserSettings.Default.McpToken;
     public CUE4ParseViewModel? CUE4Parse => _cue4Parse;
     public bool IsReady => State == McpState.Ready && _cue4Parse is not null;
 
@@ -60,9 +59,6 @@ public sealed class McpRuntime
             return;
 
         UserSettings.Default.McpMaxConcurrentRequests = Math.Clamp(UserSettings.Default.McpMaxConcurrentRequests, 1, 4);
-        if (string.IsNullOrWhiteSpace(UserSettings.Default.McpToken))
-            UserSettings.Default.McpToken = Guid.NewGuid().ToString("N");
-
         _requestSemaphore.Dispose();
         _requestSemaphore = new SemaphoreSlim(UserSettings.Default.McpMaxConcurrentRequests, UserSettings.Default.McpMaxConcurrentRequests);
 
@@ -83,7 +79,6 @@ public sealed class McpRuntime
         UserSettings.Default.McpPort = actualPort;
         SetState(McpState.Listening, actualPort);
         Log.Information("MCP listening on http://127.0.0.1:{Port}/mcp", actualPort);
-        Log.Information("MCP token: {Token}", UserSettings.Default.McpToken);
     }
 
     public async Task StopAsync()

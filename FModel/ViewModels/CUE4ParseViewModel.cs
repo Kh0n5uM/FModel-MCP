@@ -1524,10 +1524,19 @@ public class CUE4ParseViewModel : ViewModel
             TabControl.AddTab(entry);
         }
         else TabControl.SelectedTab.SoftReset(entry);
-
         TabControl.SelectedTab.TitleExtra = "Decompiled";
         TabControl.SelectedTab.Highlighter = AvalonExtensions.HighlighterSelector("cpp");
-        TabControl.SelectedTab.SetDocumentText(DecompileToPseudo(entry), false, false);
+
+        var pseudo = DecompileToPseudo(entry);
+        // If decompilation failed or produced no output, set an empty document and return false
+        if (string.IsNullOrEmpty(pseudo))
+        {
+            TabControl.SelectedTab.SetDocumentText(string.Empty, false, false);
+            return false;
+        }
+
+        TabControl.SelectedTab.SetDocumentText(pseudo, false, false);
+        return true;
     }
 
     public string DecompileToPseudo(GameFile entry)
@@ -1558,7 +1567,7 @@ public class CUE4ParseViewModel : ViewModel
             cppList.Add(blueprint.DecompileBlueprintToPseudo(pkg.Mappings, cookedMetaData));
         }
 
-        if (cppList.Count == 0) return false;
+        if (cppList.Count == 0) return string.Empty;
         var cpp = cppList.Count > 1 ? string.Join("\n\n", cppList) : cppList.FirstOrDefault() ?? string.Empty;
         if (entry.Path.Contains("_Verse.uasset"))
         {

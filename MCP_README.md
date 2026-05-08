@@ -8,7 +8,7 @@
 - MCP 服务会在资源包加载完成后才启动（`UpdateProvider(true)` 之后）。
 - 服务仅监听本机：`127.0.0.1`。
 - 服务端点：`POST /mcp`。
-- 鉴权方式：`Authorization: Bearer <token>`。
+- 鉴权方式：无需 Token（本地环回地址直连）。
 
 ## 2. 在 FModel 里查看连接信息
 
@@ -16,10 +16,9 @@
 2. 点击主菜单 `MCP`。
 3. 在打开的 `MCP` Tab 中查看：
    - `endpoint`
-   - `token`
    - `state`
 
-后续配置里请直接使用这里显示的端口和 token。
+后续配置里请直接使用这里显示的端口。
 
 ## 3. Cursor 配置（推荐，`command + args` 风格）
 
@@ -36,13 +35,8 @@ Cursor 常见是 stdio 型 `mcpServers`，推荐通过 `mcp-remote` 桥接到 FM
         "http://127.0.0.1:38493/mcp",
         "--transport",
         "http-only",
-        "--allow-http",
-        "--header",
-        "Authorization:${FMODEL_AUTH}"
-      ],
-      "env": {
-        "FMODEL_AUTH": "Bearer REPLACE_WITH_FMODEL_TOKEN"
-      }
+        "--allow-http"
+      ]
     }
   }
 }
@@ -51,8 +45,7 @@ Cursor 常见是 stdio 型 `mcpServers`，推荐通过 `mcp-remote` 桥接到 FM
 说明：
 
 - 把 `38493` 替换为 FModel MCP Tab 里显示的端口。
-- 把 `REPLACE_WITH_FMODEL_TOKEN` 替换为 FModel MCP Tab 里显示的 token。
-- `Authorization:${FMODEL_AUTH}` 这种写法是为了兼容部分 Windows 客户端参数空格处理问题。
+- 当前版本不需要配置 `Authorization` Header。
 
 ## 4. 其他客户端
 
@@ -65,7 +58,7 @@ Cursor 常见是 stdio 型 `mcpServers`，推荐通过 `mcp-remote` 桥接到 FM
 可直接连接：
 
 - URL: `http://127.0.0.1:<port>/mcp`
-- Header: `Authorization: Bearer <token>`
+- Header: 无需额外鉴权头
 
 ## 5. 连通性自检
 
@@ -74,7 +67,6 @@ Cursor 常见是 stdio 型 `mcpServers`，推荐通过 `mcp-remote` 桥接到 FM
 ```bash
 curl -X POST "http://127.0.0.1:38493/mcp" ^
   -H "Content-Type: application/json" ^
-  -H "Authorization: Bearer REPLACE_WITH_FMODEL_TOKEN" ^
   -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}"
 ```
 
@@ -83,7 +75,6 @@ curl -X POST "http://127.0.0.1:38493/mcp" ^
 ```bash
 curl -X POST "http://127.0.0.1:38493/mcp" ^
   -H "Content-Type: application/json" ^
-  -H "Authorization: Bearer REPLACE_WITH_FMODEL_TOKEN" ^
   -d "{\"id\":\"req_1\",\"method\":\"get_status\",\"params\":{}}"
 ```
 
