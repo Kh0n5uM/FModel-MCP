@@ -6,10 +6,14 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using CUE4Parse.FileProvider;
+using CUE4Parse.FileProvider.Objects;
 using CUE4Parse.FileProvider.Vfs;
+using CUE4Parse.Utils;
 using CUE4Parse.UE4.Assets.Exports.Engine;
 using CUE4Parse.UE4.Assets.Objects;
 using CUE4Parse.UE4.Objects.Engine.Curves;
+using FModel.Settings;
 using CUE4Parse.UE4.Assets.Exports.Wwise;
 using Newtonsoft.Json.Linq;
 
@@ -19,13 +23,18 @@ internal static class McpTools
 {
     private const int DefaultLimit = 50;
     private const int MaxLimit = 500;
+    private const int DefaultFolderListingChunk = 200;
+    private const int MaxFolderListingChunk = MaxLimit * 4;
     private static readonly IReadOnlyList<McpToolDescriptor> _toolDescriptors = CreateToolDescriptors();
     private static readonly HashSet<string> _toolNames = _toolDescriptors
         .Select(descriptor => descriptor.Name)
         .ToHashSet(StringComparer.Ordinal);
 
+    /// <summary>Historical tool ids that still route to their replacement for backward compatibility.</summary>
+    private static readonly HashSet<string> _legacyToolAliases = ["asset_list_folder"];
+
     public static IReadOnlyList<McpToolDescriptor> ToolDescriptors => _toolDescriptors;
-    public static bool IsKnownTool(string method) => _toolNames.Contains(method);
+    public static bool IsKnownTool(string method) => _toolNames.Contains(method) || _legacyToolAliases.Contains(method);
 
     public static Task<McpToolResult> DispatchAsync(McpRuntime runtime, string method, JObject parameters, CancellationToken cancellationToken)
     {
@@ -40,6 +49,10 @@ internal static class McpTools
             "blueprint_decompile" => BlueprintDecompileAsync(runtime, parameters, cancellationToken),
             "wwise_event_resolve" => WwiseEventResolveAsync(runtime, parameters, cancellationToken),
             "wwise_wem_lookup" => WwiseWemLookupAsync(runtime, parameters, cancellationToken),
+            "asset_search_by_class" => AssetSearchByClassAsync(runtime, parameters, cancellationToken),
+            "asset_list_classes" => AssetListClassesAsync(runtime, parameters, cancellationToken),
+            "list" => AssetListFolderAsync(runtime, parameters, cancellationToken),
+            "asset_list_folder" => AssetListFolderAsync(runtime, parameters, cancellationToken),
             _ => throw new McpException("not_found", $"Unknown MCP method '{method}'.")
         };
     }
@@ -48,6 +61,8 @@ internal static class McpTools
     {
         var cue4Parse = runtime.CUE4Parse;
         var provider = cue4Parse?.Provider;
+        var avfsProvider = provider as AbstractVfsFileProvider;
+        var (assetIdxState, assetIdxSource, assetIdxCount) = runtime.SnapshotAssetIndex();
         return new McpToolResult(new
         {
             state = runtime.State switch
@@ -59,12 +74,15 @@ internal static class McpTools
             },
             project_name = provider?.ProjectName ?? string.Empty,
             game_version = provider is null ? string.Empty : $"{provider.Versions.Game} ({provider.Versions.Platform})",
-            mounted_vfs_count = provider?.MountedVfs.Count ?? 0,
-            unloaded_vfs_count = provider?.UnloadedVfs.Count ?? 0,
+            mounted_vfs_count = avfsProvider?.MountedVfs.Count ?? 0,
+            unloaded_vfs_count = avfsProvider?.UnloadedVfs.Count ?? 0,
             file_count = provider?.Files.Count ?? 0,
             mappings_loaded = provider?.MappingsContainer is not null,
             wwise_ready = cue4Parse?.IsWwiseInitialized ?? false,
-            endpoint = runtime.Port > 0 ? $"http://127.0.0.1:{runtime.Port}/mcp" : string.Empty
+            endpoint = runtime.Port > 0 ? $"http://127.0.0.1:{runtime.Port}/mcp" : string.Empty,
+            asset_index_state = assetIdxState,
+            asset_index_source = assetIdxSource,
+            asset_index_entry_count = assetIdxCount
         });
     }
 
@@ -245,6 +263,305 @@ internal static class McpTools
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    private static Task<McpToolResult> AssetSearchByClassAsync(McpRuntime runtime, JObject parameters, CancellationToken _)
+    {
+        if (!UserSettings.Default.EnableMcp)
+            throw new McpException("feature_disabled", "MCP integrations are disabled in settings.");
+
+        var classPattern = parameters.Value<string>("class_name");
+        if (string.IsNullOrWhiteSpace(classPattern))
+            throw new McpException("invalid_params", "asset_search_by_class requires 'class_name'.");
+
+        var (state, _, _) = runtime.SnapshotAssetIndex();
+        if (state is "building")
+            throw new McpException("index_building", "Asset class index is still building.");
+
+        var index = runtime.AssetIndex ?? throw ResolveClassIndexUnavailable(state);
+
+        var provider = runtime.CUE4Parse!.Provider;
+        var normalizedPrefix = NormalizeClassIndexPathPrefix(provider, parameters.Value<string>("path_prefix"));
+
+        var offset = ParseCursor(parameters.Value<string>("cursor"));
+        var limit = ClampLimit(parameters.Value<int?>("limit"));
+        var matches = index.QueryByClass(classPattern.Trim(), normalizedPrefix, provider, offset, limit);
+
+        string? nextCursor = null;
+        var nextOffset = offset + matches.Count;
+        if (matches.Count == limit &&
+            index.QueryByClass(classPattern.Trim(), normalizedPrefix, provider, nextOffset, 1).Count > 0)
+        {
+            nextCursor = nextOffset.ToString(System.Globalization.NumberFormatInfo.InvariantInfo);
+        }
+
+        return Task.FromResult(new McpToolResult(new
+        {
+            matches,
+            stats = new
+            {
+                offset,
+                requested_limit = limit,
+                returned_count = matches.Count,
+                snapshot_state = state
+            }
+        }, nextCursor is not null, nextCursor));
+    }
+
+    private static Task<McpToolResult> AssetListClassesAsync(McpRuntime runtime, JObject parameters, CancellationToken _)
+    {
+        if (!UserSettings.Default.EnableMcp)
+            throw new McpException("feature_disabled", "MCP integrations are disabled in settings.");
+
+        var (state, source, _) = runtime.SnapshotAssetIndex();
+        if (state is "building")
+            throw new McpException("index_building", "Asset class index is still building.");
+
+        var index = runtime.AssetIndex ?? throw ResolveClassIndexUnavailable(state);
+
+        var provider = runtime.CUE4Parse!.Provider;
+        var normalizedPrefix = NormalizeClassIndexPathPrefix(provider, parameters.Value<string>("path_prefix"));
+
+        var offset = ParseCursor(parameters.Value<string>("cursor"));
+        var limit = Math.Clamp(parameters.Value<int?>("limit_classes") ?? DefaultLimit * 10, 1, MaxLimit * 10);
+        var summarized = index.SummarizeKnownClasses(normalizedPrefix, provider);
+        var page = summarized.Skip(offset).Take(limit).Select(tuple => new
+        {
+            class_name = tuple.ClassName,
+            path_count = tuple.Count
+        }).ToList();
+
+        string? nextCursor = null;
+        var nextOffset = offset + page.Count;
+        if (page.Count == limit && summarized.Count > nextOffset)
+            nextCursor = nextOffset.ToString(System.Globalization.NumberFormatInfo.InvariantInfo);
+
+        return Task.FromResult(new McpToolResult(new
+        {
+            classes = page,
+            stats = new
+            {
+                filtered_class_count = summarized.Count,
+                offset,
+                snapshot_state = state,
+                snapshot_source = source
+            }
+        }, nextCursor is not null, nextCursor));
+    }
+
+    private static async Task<McpToolResult> AssetListFolderAsync(McpRuntime runtime, JObject parameters, CancellationToken cancellationToken)
+    {
+        var providerRaw = runtime.CUE4Parse?.Provider ?? throw new McpException("not_ready", "Provider is not ready yet.");
+        if (providerRaw is not AbstractFileProvider provider)
+            throw new McpException("parse_error", "Current provider does not support filesystem listing.");
+
+        var rawFolder = parameters.Value<string>("folder_path") ?? string.Empty;
+
+        try
+        {
+            return await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                string normalizedFolder;
+                try
+                {
+                    normalizedFolder = NormalizeVirtualFolderPrefix(provider, rawFolder);
+                }
+                catch (Exception ex)
+                {
+                    throw new McpException("invalid_params", $"Invalid folder_path: {ex.GetBaseException().Message}");
+                }
+
+                var comparison = provider.StringComparison;
+
+                var folderDisplay = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var assetsByPath = new Dictionary<string, GameFile>(provider.PathComparer);
+                long scannedCandidates = 0;
+
+                foreach (var kvp in provider.Files)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    scannedCandidates++;
+
+                    if (!IsStrictVirtualChild(kvp.Key, normalizedFolder, comparison))
+                        continue;
+
+                    ClassifyListingEntry(kvp.Key, kvp.Value, normalizedFolder, folderDisplay, assetsByPath);
+                }
+
+                var folderNamesSorted = folderDisplay.Values.OrderBy(n => n, provider.PathComparer).ToList();
+
+                static int ParseNamedCursor(JObject p, string name) => ParseCursor(p.Value<string>(name));
+                static int ClampChunk(int? v) => Math.Clamp(v ?? DefaultFolderListingChunk, 1, MaxFolderListingChunk);
+
+                var foldersSkip = ParseNamedCursor(parameters, "folders_cursor");
+                var assetsSkip = ParseNamedCursor(parameters, "assets_cursor");
+                var foldersTake = ClampChunk(parameters.Value<int?>("folders_limit"));
+                var assetsTake = ClampChunk(parameters.Value<int?>("assets_limit"));
+
+                var foldersPage = folderNamesSorted.Skip(foldersSkip).Take(foldersTake).Select(name => new
+                {
+                    name,
+                    folder_path = normalizedFolder.Length == 0 ? name : $"{normalizedFolder}/{name}"
+                }).ToList();
+
+                var assetsSorted = assetsByPath
+                    .Values
+                    .OrderBy(file => file.Path, provider.PathComparer)
+                    .ToList();
+
+                var assetsPage = assetsSorted.Skip(assetsSkip).Take(assetsTake).Select(file => new
+                {
+                    path = file.Path,
+                    name = file.NameWithoutExtension,
+                    ext = file.Extension,
+                    size = file.Size
+                }).ToList();
+
+                var truncatedFolders = foldersSkip + foldersPage.Count < folderNamesSorted.Count;
+                var truncatedAssets = assetsSkip + assetsPage.Count < assetsSorted.Count;
+
+                var nextFc = foldersSkip + foldersPage.Count;
+                var nextAc = assetsSkip + assetsPage.Count;
+                string? compositeNext = truncatedFolders || truncatedAssets ? $"{nextFc}|{nextAc}" : null;
+
+                return new McpToolResult(new
+                {
+                    folder_path_normalized = normalizedFolder,
+                    folders = foldersPage,
+                    assets = assetsPage,
+                    continuation = truncatedFolders || truncatedAssets
+                        ? new
+                        {
+                            folders_cursor_next = truncatedFolders ? nextFc.ToString(System.Globalization.NumberFormatInfo.InvariantInfo) : foldersSkip.ToString(System.Globalization.NumberFormatInfo.InvariantInfo),
+                            assets_cursor_next = truncatedAssets ? nextAc.ToString(System.Globalization.NumberFormatInfo.InvariantInfo) : assetsSkip.ToString(System.Globalization.NumberFormatInfo.InvariantInfo)
+                        }
+                        : null,
+                    stats = new
+                    {
+                        scanned_dictionary_entries = scannedCandidates,
+                        immediate_folder_count = folderNamesSorted.Count,
+                        immediate_asset_count = assetsSorted.Count,
+                        truncated_folders = truncatedFolders,
+                        truncated_assets = truncatedAssets
+                    }
+                }, truncatedFolders || truncatedAssets, compositeNext);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (McpException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new McpException("internal_error", ex.GetBaseException().Message);
+        }
+    }
+
+    private static string NormalizeVirtualFolderPrefix(AbstractFileProvider provider, string raw)
+    {
+        var path = raw.Replace('\\', '/').Trim().Trim('/');
+        while (path.Length > 0 && path[0] == '/')
+            path = path[1..];
+
+        if (path.Length > 0)
+        {
+            var lastPart = path.SubstringAfterLast('/');
+            if (lastPart.Contains('.', StringComparison.Ordinal) &&
+                lastPart.SubstringBefore('.') == lastPart.SubstringAfter('.'))
+                path = string.Concat(path.SubstringBeforeWithLast('/'), lastPart.SubstringBefore('.'));
+        }
+
+        if (path.Length == 0)
+            return path;
+
+        var ret = path;
+        var comparer = provider.PathComparer;
+        var root = path.SubstringBefore('/');
+        var tree = path.SubstringAfter('/');
+        if (comparer.Equals(root, "Game") || comparer.Equals(root, "Engine"))
+        {
+            var projectName = comparer.Equals(root, "Engine") ? "Engine" : provider.ProjectName;
+            var root2 = tree.SubstringBefore('/');
+            if (comparer.Equals(root2, "Config") ||
+                comparer.Equals(root2, "Content") ||
+                comparer.Equals(root2, "Plugins"))
+            {
+                ret = string.Concat(projectName.AsSpan(), "/".AsSpan(), tree.AsSpan());
+            }
+            else
+            {
+                ret = string.Concat(projectName, "/Content/", tree);
+            }
+        }
+        else if (comparer.Equals(root, provider.ProjectName))
+        {
+            // Already mounted using the canonical project prefix.
+        }
+        else if (provider.VirtualPaths.TryGetValue(root, out var mappedRoot))
+        {
+            ret = string.Concat(mappedRoot.AsSpan(), "/Content/".AsSpan(), tree.AsSpan());
+        }
+        else if (comparer.Equals(provider.ProjectName, "FortniteGame"))
+        {
+            ret = string.Concat(provider.ProjectName.AsSpan(), $"/Plugins/GameFeatures/{root}/Content/".AsSpan(), tree.AsSpan());
+        }
+
+        return ret;
+    }
+
+    private static bool IsStrictVirtualChild(string fullPath, string normalizedFolderPrefix, StringComparison comparison)
+    {
+        if (normalizedFolderPrefix.Length == 0)
+            return fullPath.Length > 0;
+
+        if (!fullPath.StartsWith(normalizedFolderPrefix, comparison))
+            return false;
+
+        if (fullPath.Length <= normalizedFolderPrefix.Length)
+            return false;
+
+        return fullPath[normalizedFolderPrefix.Length] == '/';
+    }
+
+    private static void ClassifyListingEntry(string fullPath,
+        GameFile file,
+        string normalizedFolderPrefix,
+        IDictionary<string, string> folderDisplay,
+        IDictionary<string, GameFile> assetsByPath)
+    {
+        var relative = normalizedFolderPrefix.Length == 0
+            ? fullPath
+            : fullPath[(normalizedFolderPrefix.Length + 1)..];
+
+        var slash = relative.IndexOf('/');
+        if (slash >= 0)
+        {
+            var segment = relative[..slash];
+            if (segment.Length > 0)
+                folderDisplay[segment] = segment;
+
+            return;
+        }
+
+        if (relative.Length > 0)
+            assetsByPath[fullPath] = file;
+    }
+
+    private static McpException ResolveClassIndexUnavailable(string snapshotState)
+    {
+        if (snapshotState is "failed")
+            return new McpException("index_failed", "Asset class index could not be built for this workspace.");
+
+        if (snapshotState is "building")
+            return new McpException("index_building", "Asset class index is still building.");
+
+        return new McpException("index_none", "Asset class index has not completed yet.");
+    }
+
     private static async Task<McpToolResult> WwiseWemLookupAsync(McpRuntime runtime, JObject parameters, CancellationToken cancellationToken)
     {
         var wemId = parameters.Value<uint?>("wem_id");
@@ -305,6 +622,38 @@ internal static class McpTools
     }
 
     private static int ParseCursor(string? cursor) => int.TryParse(cursor, out var offset) && offset >= 0 ? offset : 0;
+    /// <summary>
+    /// Index prefix used by <see cref="McpAssetIndex"/>: if <paramref name="rawPrefix"/> normalizes to a string that starts with '/',
+    /// treat it as Unreal logical paths (never run through FixPath). Otherwise normalize as VFS file keys via FixPath.
+    /// </summary>
+    private static string? NormalizeClassIndexPathPrefix(IFileProvider provider, string? rawPrefix)
+    {
+        if (string.IsNullOrWhiteSpace(rawPrefix))
+            return null;
+
+        var t = rawPrefix.Trim().Replace('\\', '/');
+        while (t.Contains("//", StringComparison.Ordinal))
+            t = t.Replace("//", "/", StringComparison.Ordinal);
+
+        while (t.Length > 1 && t.EndsWith('/'))
+            t = t[..^1];
+
+        if (t.Length == 0)
+            return null;
+
+        if (t.StartsWith('/'))
+            return t;
+
+        try
+        {
+            return provider.FixPath(t);
+        }
+        catch
+        {
+            return t;
+        }
+    }
+
     private static int ClampLimit(int? limit) => Math.Clamp(limit ?? DefaultLimit, 1, MaxLimit);
 
     private static uint? TryParseWemId(string outputPath)
@@ -374,6 +723,55 @@ internal static class McpTools
                         ["timeout_ms"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 300000 }
                     },
                     new JArray("package_path"))),
+            new McpToolDescriptor(
+                "asset_search_by_class",
+                "Search indexed package paths by Unreal asset class name (supports * wildcards); requires a ready asset_index_state.",
+                CreateSchema(
+                    new JObject
+                    {
+                        ["class_name"] = new JObject { ["type"] = "string", ["minLength"] = 1 },
+                        ["path_prefix"] = new JObject
+                        {
+                            ["type"] = "string",
+                            ["description"] = "Starts with '/' = Unreal logical path ( /Game..., /Engine... ); matches AssetRegistry strings and mirrored ProjectName/Content (or Engine) canonical keys. Otherwise uses FixPath."
+                        },
+                        ["limit"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaxLimit, ["default"] = DefaultLimit },
+                        ["cursor"] = new JObject { ["type"] = "string" },
+                        ["timeout_ms"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 300000 }
+                    },
+                    new JArray("class_name"))),
+            new McpToolDescriptor(
+                "asset_list_classes",
+                "Enumerate known asset classes in the MCP index together with filtered path counts.",
+                CreateSchema(
+                    new JObject
+                    {
+                        ["path_prefix"] = new JObject
+                        {
+                            ["type"] = "string",
+                            ["description"] = "Starts with '/' = logical Unreal prefix (same rules as asset_search_by_class)"
+                        },
+                        ["limit_classes"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaxLimit * 10, ["default"] = DefaultLimit * 10 },
+                        ["cursor"] = new JObject { ["type"] = "string" },
+                        ["timeout_ms"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 300000 }
+                    })),
+            new McpToolDescriptor(
+                "list",
+                "List immediate child virtual folders plus file entries beneath folder_path within the mounted provider filesystem. (Alias: asset_list_folder.)",
+                CreateSchema(
+                    new JObject
+                    {
+                        ["folder_path"] = new JObject
+                        {
+                            ["type"] = "string",
+                            ["description"] = "Virtual directory prefix (omit or use \"\" for vfs root)."
+                        },
+                        ["folders_cursor"] = new JObject { ["type"] = "string" },
+                        ["assets_cursor"] = new JObject { ["type"] = "string" },
+                        ["folders_limit"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaxFolderListingChunk, ["default"] = DefaultFolderListingChunk },
+                        ["assets_limit"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaxFolderListingChunk, ["default"] = DefaultFolderListingChunk },
+                        ["timeout_ms"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 300000 }
+                    })),
             new McpToolDescriptor(
                 "datatable_rows",
                 "List DataTable or CurveTable row names and optional preview rows with pagination.",

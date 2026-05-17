@@ -23,6 +23,12 @@ public sealed class McpRuntime
     private CUE4ParseViewModel? _cue4Parse;
     private McpState _state = McpState.NotStarted;
     private int _port;
+    private McpAssetIndex? _assetIndex;
+    private string _assetIndexState = "none";
+    private string? _assetIndexSourceSnapshot;
+    private int _assetIndexEntryCountSnapshot;
+    private CancellationTokenSource? _assetIndexCts;
+    private readonly object _indexLock = new();
 
     public McpState State
     {
@@ -48,6 +54,23 @@ public sealed class McpRuntime
 
     public CUE4ParseViewModel? CUE4Parse => _cue4Parse;
     public bool IsReady => State == McpState.Ready && _cue4Parse is not null;
+
+    public McpAssetIndex? AssetIndex
+    {
+        get
+        {
+            lock (_indexLock)
+                return _assetIndex;
+        }
+    }
+
+    public (string State, string? Source, int EntryCount) SnapshotAssetIndex()
+    {
+        lock (_indexLock)
+        {
+            return (_assetIndexState, _assetIndexSourceSnapshot, _assetIndexEntryCountSnapshot);
+        }
+    }
 
     private McpRuntime()
     {
@@ -91,6 +114,7 @@ public sealed class McpRuntime
         }
 
         _cue4Parse = null;
+        CancelAssetIndexBuild();
         SetState(McpState.NotStarted, 0);
     }
 
@@ -108,7 +132,34 @@ public sealed class McpRuntime
     public void Attach(CUE4ParseViewModel cue4Parse)
     {
         _cue4Parse = cue4Parse;
+
+        CancellationToken rebuildToken;
+        lock (_indexLock)
+        {
+            CancelAssetIndexBuild_NoClearState();
+            _assetIndexState = "building";
+            _assetIndexSourceSnapshot = null;
+            _assetIndexEntryCountSnapshot = 0;
+            _assetIndex = null;
+
+            var cts = new CancellationTokenSource();
+            _assetIndexCts = cts;
+            rebuildToken = cts.Token;
+        }
+
         SetState(McpState.Ready, Port);
+
+        if (!UserSettings.Default.EnableMcp)
+        {
+            lock (_indexLock)
+            {
+                _assetIndexState = "none";
+            }
+
+            return;
+        }
+
+        _ = Task.Run(() => RunAssetIndexBuildAsync(cue4Parse, rebuildToken));
     }
 
     public async Task<McpResponse> ExecuteAsync(string requestId, string method, Newtonsoft.Json.Linq.JObject parameters, CancellationToken cancellationToken)
@@ -196,6 +247,93 @@ public sealed class McpRuntime
             return file;
 
         throw new McpException("not_found", $"Asset '{path}' was not found.");
+    }
+
+    private async Task RunAssetIndexBuildAsync(CUE4ParseViewModel cue4Parse, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var provider = cue4Parse.Provider ?? throw new InvalidOperationException("Provider is unavailable.");
+            var index = new McpAssetIndex();
+            await index.BuildBestEffortAsync(provider, cancellationToken).ConfigureAwait(false);
+
+            lock (_indexLock)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+
+                // A newer Attach cycle replaced our cancellation token → discard stale work.
+                if (_assetIndexCts is null || !_assetIndexCts.Token.Equals(cancellationToken))
+                    return;
+
+                if (!index.IsBuilt || index.Source == McpAssetIndex.BuildSource.None)
+                {
+                    _assetIndex = null;
+                    _assetIndexEntryCountSnapshot = 0;
+                    _assetIndexSourceSnapshot = null;
+                    _assetIndexState = "failed";
+                    return;
+                }
+
+                _assetIndex = index;
+                _assetIndexState = "ready";
+                _assetIndexEntryCountSnapshot = index.EntryCount;
+                _assetIndexSourceSnapshot = index.Source switch
+                {
+                    McpAssetIndex.BuildSource.AssetRegistry => "asset_registry",
+                    McpAssetIndex.BuildSource.MetadataScan => "metadata_scan",
+                    _ => null
+                };
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // ignored
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "MCP asset index build failed.");
+
+            lock (_indexLock)
+            {
+                if (_assetIndexCts is null || !_assetIndexCts.Token.Equals(cancellationToken))
+                    return;
+
+                _assetIndex = null;
+                _assetIndexEntryCountSnapshot = 0;
+                _assetIndexSourceSnapshot = null;
+                _assetIndexState = "failed";
+            }
+        }
+    }
+
+    private void CancelAssetIndexBuild()
+    {
+        lock (_indexLock)
+        {
+            CancelAssetIndexBuild_NoClearState();
+
+            _assetIndex = null;
+            _assetIndexState = "none";
+            _assetIndexSourceSnapshot = null;
+            _assetIndexEntryCountSnapshot = 0;
+        }
+    }
+
+    /// <remarks>Caller must hold <see cref="_indexLock"/>.</remarks>
+    private void CancelAssetIndexBuild_NoClearState()
+    {
+        try
+        {
+            _assetIndexCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // ignored
+        }
+
+        _assetIndexCts?.Dispose();
+        _assetIndexCts = null;
     }
 
     private void SetState(McpState state, int port)
