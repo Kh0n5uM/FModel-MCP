@@ -620,6 +620,17 @@ public class CUE4ParseViewModel : ViewModel
         foreach (var f in folder.Folders) ExportFolder(cancellationToken, f);
     }
 
+    public void ExportLegacyFolder(CancellationToken cancellationToken, TreeItem folder)
+    {
+        Parallel.ForEach(folder.AssetsList.Assets, entry =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ExportLegacyUasset(entry.Asset, false);
+        });
+
+        foreach (var f in folder.Folders) ExportLegacyFolder(cancellationToken, f);
+    }
+
     public void ExtractFolder(CancellationToken cancellationToken, TreeItem folder, EBulkType bulk)
         => BulkFolder(cancellationToken, folder, asset => Extract(cancellationToken, asset, TabControl.HasNoTabs, bulk));
 
@@ -1710,6 +1721,45 @@ public class CUE4ParseViewModel : ViewModel
             Log.Error("{FileName} could not be exported", entry.Name);
             if (updateUi)
                 FLogger.Append(ELog.Error, () => FLogger.Text($"Could not export '{entry.Name}'", Constants.WHITE, true));
+        }
+    }
+
+    public void ExportLegacyUasset(GameFile entry, bool updateUi = true)
+    {
+        try
+        {
+            var assets = Provider.SaveLegacyPackage(entry);
+            string path = UserSettings.Default.RawDataDirectory;
+            Parallel.ForEach(assets, kvp =>
+            {
+                lock (_rawData)
+                {
+                    path = Path.Combine(UserSettings.Default.RawDataDirectory, UserSettings.Default.KeepDirectoryStructure ? kvp.Key : kvp.Key.SubstringAfterLast('/')).Replace('\\', '/');
+                    Directory.CreateDirectory(path.SubstringBeforeLast('/'));
+                    File.WriteAllBytes(path, kvp.Value);
+                }
+            });
+
+            Interlocked.Increment(ref ExportedCount);
+            Log.Information("{FileName} successfully exported as legacy uasset", entry.Name);
+            if (updateUi)
+            {
+                FLogger.Append(ELog.Information, () =>
+                {
+                    FLogger.Text("Successfully exported legacy package ", Constants.WHITE);
+                    FLogger.Link(entry.Name, path, true);
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Interlocked.Increment(ref FailedExportCount);
+            Log.Error(ex, "{FileName} could not be exported as legacy uasset: {Reason}", entry.Name, ex.Message);
+            if (updateUi)
+            {
+                FLogger.Append(ELog.Error, () =>
+                    FLogger.Text($"Could not export legacy package '{entry.Name}': {ex.Message}", Constants.WHITE, true));
+            }
         }
     }
 

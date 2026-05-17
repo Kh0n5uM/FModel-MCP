@@ -37,6 +37,9 @@ public class TabCommand : ViewModelCommand<TabItem>
             case "Save_Data":
                 await _threadWorkerView.Begin(_ => _applicationView.CUE4Parse.ExportData(tabViewModel.Entry));
                 break;
+            case "Save_Legacy_Uasset":
+                await _threadWorkerView.Begin(_ => _applicationView.CUE4Parse.ExportLegacyUasset(tabViewModel.Entry));
+                break;
             case "Save_Properties":
                 await _threadWorkerView.Begin(cancellationToken =>
                 {

@@ -71,6 +71,8 @@ public class RightClickMenuCommand : ViewModelCommand<ApplicationViewModel>
             "Save_Audio" => (EAction.Export, EShowAssetType.None, EBulkType.Audio),
             "Save_Code" => (EAction.Export, EShowAssetType.None, EBulkType.Code),
 
+            "Save_Legacy_Uasset" => (EAction.Export, EShowAssetType.None, EBulkType.LegacyRaw),
+
             _ => throw new ArgumentOutOfRangeException("Unsupported asset action."),
         };
 
@@ -105,6 +107,7 @@ public class RightClickMenuCommand : ViewModelCommand<ApplicationViewModel>
             var (dirType, filetype) = bulktype switch
             {
                 EBulkType.Raw => (UserSettings.Default.RawDataDirectory, "files"),
+                EBulkType.LegacyRaw => (UserSettings.Default.RawDataDirectory, "legacy packages"),
                 EBulkType.Properties => (UserSettings.Default.PropertiesDirectory, "json files"),
                 EBulkType.Textures => (UserSettings.Default.TextureDirectory, "textures"),
                 EBulkType.Meshes => (UserSettings.Default.ModelDirectory, "models"),
@@ -120,6 +123,7 @@ public class RightClickMenuCommand : ViewModelCommand<ApplicationViewModel>
             Action<TreeItem> folderAction = bulktype switch
             {
                 EBulkType.Raw => folder => contextViewModel.CUE4Parse.ExportFolder(cancellationToken, folder),
+                EBulkType.LegacyRaw => folder => contextViewModel.CUE4Parse.ExportLegacyFolder(cancellationToken, folder),
                 _ => folder => contextViewModel.CUE4Parse.ExtractFolder(cancellationToken, folder, bulktype | EBulkType.Auto),
             };
 
@@ -135,6 +139,7 @@ public class RightClickMenuCommand : ViewModelCommand<ApplicationViewModel>
             Action<GameFile, EBulkType, bool> fileAction = bulktype switch
             {
                 EBulkType.Raw => (entry, _, update) => contextViewModel.CUE4Parse.ExportData(entry, !update),
+                EBulkType.LegacyRaw => (entry, _, update) => contextViewModel.CUE4Parse.ExportLegacyUasset(entry, !update),
                 _ => (entry, bulk, update) => contextViewModel.CUE4Parse.Extract(cancellationToken, entry, false, bulk),
             };
 
