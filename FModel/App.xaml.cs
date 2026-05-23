@@ -132,12 +132,14 @@ public partial class App
         Log.Information("Culture {SysLang}", CultureInfo.CurrentCulture);
     }
 
-    private async void AppExit(object sender, ExitEventArgs e)
+    private void AppExit(object sender, ExitEventArgs e)
     {
-        await McpRuntime.Instance.StopAsync();
+        // Save before MCP teardown: Restart() spawns a new process immediately; if Save runs only after
+        // await StopAsync(), the new instance can load stale AppSettings.json and ignore game-selector changes.
+        UserSettings.Save();
         Log.Information("––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––");
         Log.CloseAndFlush();
-        UserSettings.Save();
+        _ = McpRuntime.Instance.StopAsync();
         Environment.Exit(0);
     }
 
