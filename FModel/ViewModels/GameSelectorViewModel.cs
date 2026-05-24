@@ -48,7 +48,14 @@ public class GameSelectorViewModel : ViewModel
 
     public GameSelectorViewModel(string gameDirectory)
     {
-        _detectedDirectories = new ObservableCollection<DirectorySettings>(EnumerateDetectedGames().Where(x => x != null));
+        var detected = EnumerateDetectedGames().Where(x => x != null).ToList();
+        for (var i = 0; i < detected.Count; i++)
+        {
+            if (UserSettings.Default.PerDirectory.TryGetValue(detected[i].GameDirectory, out var saved))
+                detected[i] = saved;
+        }
+
+        _detectedDirectories = new ObservableCollection<DirectorySettings>(detected);
         foreach (var dir in UserSettings.Default.PerDirectory.Values.Where(x => x.IsManual))
         {
             _detectedDirectories.Add((DirectorySettings) dir.Clone());

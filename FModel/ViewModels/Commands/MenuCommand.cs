@@ -4,6 +4,7 @@ using System.Threading;
 using AdonisUI.Controls;
 using FModel.Extensions;
 using FModel.Framework;
+using FModel.Mcp;
 using FModel.Services;
 using FModel.Settings;
 using FModel.Views;
@@ -63,6 +64,20 @@ public class MenuCommand : ViewModelCommand<ApplicationViewModel>
                 break;
             case "Help_Discord":
                 Process.Start(new ProcessStartInfo { FileName = Constants.DISCORD_LINK, UseShellExecute = true });
+                break;
+            case "MCP_Status":
+                ApplicationService.ApplicationView.IsAssetsExplorerVisible = false;
+                contextViewModel.CUE4Parse.TabControl.AddTab("MCP");
+                contextViewModel.CUE4Parse.TabControl.SelectedTab.Highlighter = AvalonExtensions.HighlighterSelector("json");
+                contextViewModel.CUE4Parse.TabControl.SelectedTab.SetDocumentText(JsonConvert.SerializeObject(new
+                {
+                    enabled = UserSettings.Default.EnableMcp,
+                    state = McpRuntime.Instance.State.ToString(),
+                    endpoint = McpRuntime.Instance.Port > 0 ? $"http://127.0.0.1:{McpRuntime.Instance.Port}/mcp" : string.Empty,
+                    token = UserSettings.Default.McpToken,
+                    project_name = contextViewModel.CUE4Parse.Provider.ProjectName,
+                    file_count = contextViewModel.CUE4Parse.Provider.Files.Count
+                }, Formatting.Indented), false, false);
                 break;
             case "ToolBox_Clear_Logs":
                 FLogger.ClearLogs();

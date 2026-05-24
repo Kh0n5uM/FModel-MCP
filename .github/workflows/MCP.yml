@@ -1,0 +1,65 @@
+name: FModel MCP Experimental Builder
+
+on:
+  push:
+    branches: [ MCP_dev ]
+  workflow_dispatch:
+
+concurrency:
+  group: mcp-experimental
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: GIT Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: 'false'
+          fetch-depth: 0
+          token: ${{ secrets.SUBMODULE_TOKEN_FMODEL }}
+
+      - name: Checkout CUE4Parse (private)
+        uses: actions/checkout@v6
+        with:
+          repository: Kh0n5uM/CUE4Parse
+          ref: MCP_dev
+          token: ${{ secrets.SUBMODULE_TOKEN_FMODEL }}
+          path: CUE4Parse
+
+      - name: .NET 8 Setup
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: .NET Restore
+        run: dotnet restore "./FModel/FModel.slnx" -r win-x64
+
+      - name: .NET Publish
+        run: dotnet publish "./FModel/FModel.csproj" -c Release --no-restore --no-self-contained -r win-x64 -f net8.0-windows -o "./FModel/bin/Publish/" -p:PublishReadyToRun=false -p:PublishSingleFile=true -p:DebugType=None -p:GenerateDocumentationFile=false -p:DebugSymbols=false
+
+      - name: ZIP File
+        uses: thedoctor0/zip-release@0.7.6
+        with:
+          type: zip
+          filename: ${{ github.sha }}.zip
+          path: ./FModel/bin/Publish/FModel.exe
+
+      - name: Publish to MCP Experimental Release
+        uses: ncipollo/release-action@v1.20.0
+        
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          name: 'FModel MCP Experimental'
+          body: |
+            Auto-built from `MCP_dev` @ ${{ github.sha }}
+            Last commit: ${{ github.event.head_commit.message }}
+          tag: 'MCP'
+          artifacts: ${{ github.sha }}.zip
+          prerelease: true
+          allowUpdates: true
+          removeArtifacts: true

@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Threading;
 using CUE4Parse;
 using FModel.Framework;
+using FModel.Mcp;
 using FModel.Services;
 using FModel.Settings;
 using Newtonsoft.Json;
@@ -133,9 +134,12 @@ public partial class App
 
     private void AppExit(object sender, ExitEventArgs e)
     {
+        // Save before MCP teardown: Restart() spawns a new process immediately; if Save runs only after
+        // await StopAsync(), the new instance can load stale AppSettings.json and ignore game-selector changes.
+        UserSettings.Save();
         Log.Information("––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––");
         Log.CloseAndFlush();
-        UserSettings.Save();
+        _ = McpRuntime.Instance.StopAsync();
         Environment.Exit(0);
     }
 

@@ -1,6 +1,7 @@
 using FModel.ViewModels;
 using Ookii.Dialogs.Wpf;
 using System.Windows;
+using System.Windows.Input;
 
 namespace FModel.Views;
 
@@ -17,6 +18,9 @@ public partial class DirectorySelector
 
     private void OnClick(object sender, RoutedEventArgs e)
     {
+        // FilterableComboBox commits SelectedItem on lost focus; flush bindings before OK.
+        Keyboard.ClearFocus();
+        Focus();
         DialogResult = true;
         Close();
     }

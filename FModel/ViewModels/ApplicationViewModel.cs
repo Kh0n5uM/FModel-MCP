@@ -147,13 +147,21 @@ public class ApplicationViewModel : ViewModel
         Status.SetStatus(EStatusKind.Ready);
         if (!result.HasValue || !result.Value) return null;
 
-        UserSettings.Default.GameDirectory = gameLauncherViewModel.SelectedDirectory.GameDirectory;
-        if (!bAlreadyLaunched || UserSettings.Default.CurrentDir.Equals(gameLauncherViewModel.SelectedDirectory))
-            return gameLauncherViewModel.SelectedDirectory;
+        return ApplySelectedGameDirectory(gameLauncherViewModel.SelectedDirectory, bAlreadyLaunched);
+    }
 
-        // UserSettings.Save(); // ??? change key then change game, key saved correctly what?
-        UserSettings.Default.CurrentDir = gameLauncherViewModel.SelectedDirectory;
-        RestartWithWarning();
+    private static DirectorySettings ApplySelectedGameDirectory(DirectorySettings selected, bool bAlreadyLaunched)
+    {
+        var changed = bAlreadyLaunched && !UserSettings.Default.CurrentDir.Equals(selected);
+        UserSettings.Default.GameDirectory = selected.GameDirectory;
+        UserSettings.Default.CurrentDir = selected;
+        UserSettings.Default.PerDirectory[selected.GameDirectory] = selected;
+        UserSettings.Save();
+
+        if (!bAlreadyLaunched || !changed)
+            return selected;
+
+        ApplicationService.ApplicationView.RestartWithWarning();
         return null;
     }
 
@@ -176,13 +184,7 @@ public class ApplicationViewModel : ViewModel
             if (!result.HasValue || !result.Value)
                 return null;
 
-            UserSettings.Default.GameDirectory = gameLauncherViewModel.SelectedDirectory.GameDirectory;
-            if (UserSettings.Default.CurrentDir.Equals(gameLauncherViewModel.SelectedDirectory))
-                return gameLauncherViewModel.SelectedDirectory;
-
-            UserSettings.Default.CurrentDir = gameLauncherViewModel.SelectedDirectory;
-            RestartWithWarning();
-            return null;
+            return ApplySelectedGameDirectory(gameLauncherViewModel.SelectedDirectory, bAlreadyLaunched: true);
         }
     }
 
