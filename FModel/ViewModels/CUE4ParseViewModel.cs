@@ -49,11 +49,13 @@ using CUE4Parse.UE4.BinaryConfig;
 using CUE4Parse.UE4.CriWare;
 using CUE4Parse.UE4.CriWare.Readers;
 using CUE4Parse.UE4.FMod;
+using CUE4Parse.UE4.FMod.Nodes.Buses;
 using CUE4Parse.UE4.IO;
 using CUE4Parse.UE4.Localization;
 using CUE4Parse.UE4.Lua.unluac;
 using CUE4Parse.UE4.Objects.Core.Serialization;
 using CUE4Parse.UE4.Objects.Engine;
+using CUE4Parse.UE4.Objects.Engine.Animation;
 using CUE4Parse.UE4.Objects.UObject;
 using CUE4Parse.UE4.Objects.UObject.Editor;
 using CUE4Parse.UE4.Oodle.Objects;
@@ -85,6 +87,7 @@ using Svg.Skia;
 using UE4Config.Parsing;
 using Application = System.Windows.Application;
 using FGuid = CUE4Parse.UE4.Objects.Core.Misc.FGuid;
+
 
 namespace FModel.ViewModels;
 
@@ -1492,6 +1495,22 @@ public class CUE4ParseViewModel : ViewModel
             case UAnimSequenceBase when HasFlag(bulk, EBulkType.Animations):
             {
                 SaveExport(pointer.Object.Value, updateUi);
+                return true;
+            }
+            case UAnimBlueprintGeneratedClass when isNone && pointer.Object.Value is UAnimBlueprintGeneratedClass animBpClass:
+            {
+                
+                var viewModel = AnimGraphViewModel.ExtractFromClass(animBpClass);
+                if (viewModel.Nodes.Count > 0)
+                {
+                    var windowTitle = $"Anim Graph - {viewModel.PackageName}";
+                    Application.Current.Dispatcher.Invoke(delegate
+                    {
+                        Helper.CloseWindow<AnimGraphViewer>(windowTitle);
+                        var viewer = new AnimGraphViewer(viewModel) { Title = windowTitle };
+                        viewer.Show();
+                    });
+                }
                 return true;
             }
             default:
