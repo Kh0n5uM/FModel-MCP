@@ -49,6 +49,7 @@ using CUE4Parse.UE4.Assets.Objects;
 using CUE4Parse.UE4.BinaryConfig;
 using CUE4Parse.UE4.CriWare;
 using CUE4Parse.UE4.CriWare.Readers;
+using CUE4Parse.UE4.Exceptions;
 using CUE4Parse.UE4.FMod;
 using CUE4Parse.UE4.GameFeatures;
 using CUE4Parse.UE4.IO;
@@ -86,6 +87,7 @@ using Serilog;
 using SkiaSharp;
 using Svg.Skia;
 using UE4Config.Parsing;
+using CueFSHAHash = CUE4Parse.UE4.Objects.Core.Misc.FSHAHash;
 using Application = System.Windows.Application;
 using FGuid = CUE4Parse.UE4.Objects.Core.Misc.FGuid;
 
@@ -679,11 +681,18 @@ public class CUE4ParseViewModel : ViewModel
         var saveTextures = HasFlag(bulk, EBulkType.Textures);
         var saveAudio = HasFlag(bulk, EBulkType.Audio);
         var saveDecompiled = HasFlag(bulk, EBulkType.Code);
+        var saveMaterialShaderLib = HasFlag(bulk, EBulkType.MaterialShaderLib);
         switch (entry.Extension)
         {
             case "uasset":
             case "umap":
             {
+                if (saveMaterialShaderLib)
+                {
+                    ExportMaterialShaderLib(entry, updateUi);
+                    break;
+                }
+
                 var result = Provider.GetLoadPackageResult(entry);
                 TabControl.SelectedTab.TitleExtra = result.TabTitleExtra;
 
@@ -1823,6 +1832,279 @@ public class CUE4ParseViewModel : ViewModel
                     FLogger.Text($"Could not export legacy package '{entry.Name}': {ex.Message}", Constants.WHITE, true));
             }
         }
+    }
+
+    public void ExportMaterialShaderLib(GameFile entry, bool updateUi = true)
+    {
+        string outputDirectory = UserSettings.Default.RawDataDirectory;
+        try
+        {
+            if (Provider is not AbstractVfsFileProvider vfsProvider)
+                throw new ParserException("Shader library export requires a VFS file provider.");
+            if (!entry.IsUePackage)
+                throw new ParserException("Shader library export only supports material UE packages.");
+
+            vfsProvider.BuildShaderLibraryIndex();
+
+            var previousReadShaderMaps = Provider.ReadShaderMaps;
+            Provider.ReadShaderMaps = true;
+            try
+            {
+                var package = Provider.LoadPackage(entry);
+                var materials = package.GetExports().OfType<UMaterialInterface>().ToArray();
+                if (materials.Length == 0)
+                    throw new ParserException("Shader library export only supports material packages.");
+
+                var basePath = UserSettings.Default.KeepDirectoryStructure ? entry.PathWithoutExtension : entry.NameWithoutExtension;
+                outputDirectory = Path.Combine(UserSettings.Default.RawDataDirectory, basePath + ".shaderlib").Replace('\\', '/');
+                Directory.CreateDirectory(outputDirectory);
+
+                var manifestShaders = new List<object>();
+                var exportedKeys = new HashSet<string>();
+                var resolvedCount = 0;
+                var missingCount = 0;
+                var shaderLibrarySources = vfsProvider.ShaderLibraryIndices
+                    .SelectMany(kvp => kvp.Value.Select(index => new
+                    {
+                        ShaderPlatform = kvp.Key.ToString(),
+                        index.SourceKey,
+                        SourceType = index.SourceType.ToString(),
+                        index.ShaderMapCount
+                    }))
+                    .OrderBy(x => x.ShaderPlatform)
+                    .ThenBy(x => x.SourceKey)
+                    .ToArray();
+
+                foreach (var material in materials)
+                {
+                    for (var resourceIndex = 0; resourceIndex < material.LoadedMaterialResources.Count; resourceIndex++)
+                    {
+                        var shaderMap = material.LoadedMaterialResources[resourceIndex].LoadedShaderMap;
+                        if (shaderMap is null)
+                            continue;
+
+                        ExportShaderMap(material.Name, resourceIndex, "Material", null, shaderMap, shaderMap.Content.Shaders);
+                        if (shaderMap.Content is FMaterialShaderMapContent materialContent)
+                        {
+                            foreach (var meshMap in materialContent.OrderedMeshShaderMaps)
+                            {
+                                ExportShaderMap(material.Name, resourceIndex, "MeshMaterial", meshMap.VertexFactoryTypeName.Hash.ToString("X16"), shaderMap, meshMap.Shaders);
+                            }
+                        }
+                    }
+                }
+
+                var manifest = new
+                {
+                    SourcePackage = entry.Path,
+                    ExportedAtUtc = DateTime.UtcNow,
+                    Materials = materials.Select(x => x.Name).ToArray(),
+                    ShaderLibraryIndexCount = shaderLibrarySources.Length,
+                    ShaderLibraryMapCount = shaderLibrarySources.Sum(x => x.ShaderMapCount),
+                    ShaderLibrarySources = shaderLibrarySources,
+                    ShaderCount = manifestShaders.Count,
+                    ResolvedShaderCount = resolvedCount,
+                    MissingShaderCount = missingCount,
+                    Shaders = manifestShaders
+                };
+
+                var manifestPath = Path.Combine(outputDirectory, "manifest.json").Replace('\\', '/');
+                File.WriteAllText(manifestPath, JsonConvert.SerializeObject(manifest, Formatting.Indented));
+
+                if (resolvedCount == 0)
+                    throw new ParserException("No shader bytecode could be resolved from shader libraries. See manifest.json for missing entries.");
+
+                Interlocked.Increment(ref ExportedCount);
+                Log.Information("{FileName} successfully exported material shader libraries to {Directory}", entry.Name, outputDirectory);
+                if (updateUi)
+                {
+                    FLogger.Append(ELog.Information, () =>
+                    {
+                        FLogger.Text("Successfully exported material shader libraries ", Constants.WHITE);
+                        FLogger.Link(entry.Name, outputDirectory, true);
+                    });
+                }
+
+                void ExportShaderMap(string materialName, int materialResourceIndex, string shaderMapKind, string vertexFactoryHash, FMaterialShaderMap shaderMap, IEnumerable<FShader> shaders)
+                {
+                    var hashCandidates = GetShaderMapHashCandidates(shaderMap);
+                    var materialResourceHash = shaderMap.ResourceHash?.ToString();
+                    var shaderContentHash = shaderMap.Content is FMaterialShaderMapContent content ? content.ShaderContentHash.ToString() : null;
+                    var cookedShaderMapIdHash = shaderMap.ShaderMapId.CookedShaderMapIdHash?.ToString();
+                    var inlineResourceHash = shaderMap.Code?.ResourceHash.ToString();
+                    foreach (var shader in shaders.Where(static x => x is not null))
+                    {
+                        if (shader.ResourceIndex < 0)
+                            continue;
+
+                        var platform = shaderMap.ShaderPlatform != EShaderPlatform.SP_NumPlatforms ? shaderMap.ShaderPlatform : shader.Target.Platform;
+                        var shaderKey = $"{materialName}:{materialResourceIndex}:{shaderMapKind}:{vertexFactoryHash}:{string.Join(",", hashCandidates.Select(x => x.ToString()))}:{platform}:{shader.ResourceIndex}";
+                        if (!exportedKeys.Add(shaderKey))
+                            continue;
+
+                        byte[] bytes = null;
+                        var source = "Missing";
+                        string resolvedHash = null;
+                        string resolvedSourceKey = null;
+                        string resolveMode = null;
+                        if (hashCandidates.Count > 0)
+                        {
+                            bytes = TryResolveShaderBytes(hashCandidates, shader.ResourceIndex, platform, out resolvedHash, out resolvedSourceKey, out resolveMode);
+                            if (bytes is not null)
+                                source = "ShaderLibrary";
+                        }
+                        if (bytes is null && shaderMap.Code is not null)
+                        {
+                            if (shaderMap.Code.ShaderEntries.Length > shader.ResourceIndex)
+                            {
+                                bytes = shaderMap.Code.ShaderEntries[shader.ResourceIndex].Code;
+                                source = "InlineShaderMap";
+                                resolvedHash = shaderMap.Code.ResourceHash.ToString();
+                                resolveMode = "InlineShaderEntries";
+                            }
+                            else if (shaderMap.Code.ShaderCodeResources.Length > shader.ResourceIndex)
+                            {
+                                bytes = shaderMap.Code.ShaderCodeResources[shader.ResourceIndex].Code.Data;
+                                source = "InlineShaderMap";
+                                resolvedHash = shaderMap.Code.ResourceHash.ToString();
+                                resolveMode = "InlineShaderCodeResources";
+                            }
+                        }
+
+                        string relativePath = null;
+                        if (bytes is { Length: > 0 })
+                        {
+                            var hashPrefix = resolvedHash is { Length: >= 8 } ? resolvedHash[..8] : "inline";
+                            var fileName = SanitizeFileName($"{materialName}_{materialResourceIndex}_{shaderMapKind}_{shader.ResourceIndex}_{platform}_{hashPrefix}.bin");
+                            var filePath = Path.Combine(outputDirectory, fileName).Replace('\\', '/');
+                            File.WriteAllBytes(filePath, bytes);
+                            relativePath = fileName;
+                            resolvedCount++;
+                        }
+                        else
+                        {
+                            missingCount++;
+                        }
+
+                        manifestShaders.Add(new
+                        {
+                            Material = materialName,
+                            MaterialResourceIndex = materialResourceIndex,
+                            ShaderMapKind = shaderMapKind,
+                            VertexFactoryHash = vertexFactoryHash,
+                            MaterialResourceHash = materialResourceHash,
+                            ShaderContentHash = shaderContentHash,
+                            CookedShaderMapIdHash = cookedShaderMapIdHash,
+                            InlineResourceHash = inlineResourceHash,
+                            HashCandidates = hashCandidates.Select(x => x.ToString()).ToArray(),
+                            ResolvedHash = resolvedHash,
+                            ResolvedSourceKey = resolvedSourceKey,
+                            ResolveMode = resolveMode,
+                            ShaderPlatform = platform.ToString(),
+                            ShaderResourceIndex = shader.ResourceIndex,
+                            ShaderTypeHash = shader.Type.Hash.ToString("X16"),
+                            ShaderVertexFactoryTypeHash = shader.VFType.Hash.ToString("X16"),
+                            ShaderFrequency = shader.Target.Frequency.ToString(),
+                            ShaderTargetPlatform = shader.Target.Platform.ToString(),
+                            NumInstructions = shader.NumInstructions,
+                            Source = source,
+                            Size = bytes?.Length ?? 0,
+                            File = relativePath
+                        });
+                    }
+                }
+
+                List<CueFSHAHash> GetShaderMapHashCandidates(FMaterialShaderMap shaderMap)
+                {
+                    var hashes = new List<CueFSHAHash>();
+                    var seen = new HashSet<string>();
+
+                    void AddHash(CueFSHAHash? hash)
+                    {
+                        if (!hash.HasValue)
+                            return;
+                        var key = hash.Value.ToString();
+                        if (seen.Add(key))
+                            hashes.Add(hash.Value);
+                    }
+
+                    AddHash(shaderMap.ResourceHash);
+                    if (shaderMap.Content is FMaterialShaderMapContent materialContent)
+                        AddHash(materialContent.ShaderContentHash);
+                    AddHash(shaderMap.ShaderMapId.CookedShaderMapIdHash);
+                    if (shaderMap.Code is not null)
+                        AddHash(shaderMap.Code.ResourceHash);
+
+                    return hashes;
+                }
+
+                byte[] TryResolveShaderBytes(List<CueFSHAHash> hashCandidates, int shaderResourceIndex, EShaderPlatform platform, out string resolvedHash, out string resolvedSourceKey, out string resolveMode)
+                {
+                    resolvedHash = null;
+                    resolvedSourceKey = null;
+                    resolveMode = null;
+
+                    var platformIndexes = vfsProvider.ShaderLibraryIndices.TryGetValue(platform, out var exactPlatformIndexes)
+                        ? exactPlatformIndexes
+                        : Enumerable.Empty<FShaderLibraryIndex>();
+                    var fallbackIndexes = vfsProvider.ShaderLibraryIndices.Values.SelectMany(static x => x);
+                    var candidateIndexes = platformIndexes.Concat(fallbackIndexes)
+                        .GroupBy(static x => x.SourceKey)
+                        .Select(static x => x.First());
+
+                    foreach (var hash in hashCandidates)
+                    {
+                        foreach (var index in candidateIndexes)
+                        {
+                            var shaderMapLocation = index.FindShaderMap(hash);
+                            if (shaderMapLocation is null)
+                                continue;
+
+                            if (shaderMapLocation.ByEntryIndex.TryGetValue(shaderResourceIndex, out var entryLocation) &&
+                                index.TryReadShaderBytes(entryLocation, out var entryBytes))
+                            {
+                                resolvedHash = hash.ToString();
+                                resolvedSourceKey = index.SourceKey;
+                                resolveMode = "EntryIndex";
+                                return entryBytes;
+                            }
+
+                            if (shaderResourceIndex >= 0 && shaderResourceIndex < shaderMapLocation.Shaders.Count &&
+                                index.TryReadShaderBytes(shaderMapLocation.Shaders[shaderResourceIndex], out var localBytes))
+                            {
+                                resolvedHash = hash.ToString();
+                                resolvedSourceKey = index.SourceKey;
+                                resolveMode = "LocalIndex";
+                                return localBytes;
+                            }
+                        }
+                    }
+
+                    return null;
+                }
+            }
+            finally
+            {
+                Provider.ReadShaderMaps = previousReadShaderMaps;
+            }
+        }
+        catch (Exception ex)
+        {
+            Interlocked.Increment(ref FailedExportCount);
+            Log.Error(ex, "{FileName} could not export material shader libraries: {Reason}", entry.Name, ex.Message);
+            if (updateUi)
+            {
+                FLogger.Append(ELog.Error, () =>
+                    FLogger.Text($"Could not export material shader libraries '{entry.Name}': {ex.Message}", Constants.WHITE, true));
+            }
+        }
+    }
+
+    private static string SanitizeFileName(string fileName)
+    {
+        foreach (var invalidChar in Path.GetInvalidFileNameChars())
+            fileName = fileName.Replace(invalidChar, '_');
+        return fileName;
     }
 
     private static bool HasFlag(EBulkType a, EBulkType b)

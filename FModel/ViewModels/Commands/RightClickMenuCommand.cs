@@ -72,6 +72,7 @@ public class RightClickMenuCommand : ViewModelCommand<ApplicationViewModel>
             "Save_Code" => (EAction.Export, EShowAssetType.None, EBulkType.Code),
 
             "Save_Legacy_Uasset" => (EAction.Export, EShowAssetType.None, EBulkType.LegacyRaw),
+            "Save_Material_ShaderLib" => (EAction.Export, EShowAssetType.None, EBulkType.MaterialShaderLib),
 
             _ => throw new ArgumentOutOfRangeException("Unsupported asset action."),
         };
@@ -114,6 +115,7 @@ public class RightClickMenuCommand : ViewModelCommand<ApplicationViewModel>
                 EBulkType.Animations => (UserSettings.Default.ModelDirectory, "animations"),
                 EBulkType.Audio => (UserSettings.Default.AudioDirectory, "audio files"),
                 EBulkType.Code => (UserSettings.Default.CodeDirectory, "code files"),
+                EBulkType.MaterialShaderLib => (UserSettings.Default.RawDataDirectory, "material shader libraries"),
                 _ => (null, null),
             };
 
@@ -124,6 +126,7 @@ public class RightClickMenuCommand : ViewModelCommand<ApplicationViewModel>
             {
                 EBulkType.Raw => folder => contextViewModel.CUE4Parse.ExportFolder(cancellationToken, folder),
                 EBulkType.LegacyRaw => folder => contextViewModel.CUE4Parse.ExportLegacyFolder(cancellationToken, folder),
+                EBulkType.MaterialShaderLib => folder => contextViewModel.CUE4Parse.ExtractFolder(cancellationToken, folder, EBulkType.MaterialShaderLib | EBulkType.Auto),
                 _ => folder => contextViewModel.CUE4Parse.ExtractFolder(cancellationToken, folder, bulktype | EBulkType.Auto),
             };
 
@@ -140,6 +143,7 @@ public class RightClickMenuCommand : ViewModelCommand<ApplicationViewModel>
             {
                 EBulkType.Raw => (entry, _, update) => contextViewModel.CUE4Parse.ExportData(entry, !update),
                 EBulkType.LegacyRaw => (entry, _, update) => contextViewModel.CUE4Parse.ExportLegacyUasset(entry, !update),
+                EBulkType.MaterialShaderLib => (entry, _, update) => contextViewModel.CUE4Parse.ExportMaterialShaderLib(entry, !update),
                 _ => (entry, bulk, update) => contextViewModel.CUE4Parse.Extract(cancellationToken, entry, false, bulk),
             };
 

@@ -110,6 +110,7 @@ public enum EBulkType
     Code =          1 << 6,
     Raw =           1 << 7,
     LegacyRaw =     1 << 8,
+    MaterialShaderLib = 1 << 9,
 }
 
 public enum EAssetCategory : uint
