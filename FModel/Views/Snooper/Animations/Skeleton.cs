@@ -2,8 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using CUE4Parse_Conversion.Animations.PSA;
+using CUE4Parse_Conversion.Writers.ActorX.Structs.Animations;
 using CUE4Parse.UE4.Assets.Exports.Animation;
+using CUE4Parse.UE4.Objects.Core.Math;
 using CUE4Parse.UE4.Objects.Core.Misc;
 using FModel.Views.Snooper.Buffers;
 using FModel.Views.Snooper.Shading;
@@ -20,6 +21,7 @@ public class Skeleton : IDisposable
     private BufferObject<Matrix4x4> _ssbo;
     private Matrix4x4[] _boneMatriceAtFrame;
     private readonly List<string> _breadcrumb;
+    private readonly FReferenceSkeleton _referenceSkeleton;
 
     public string Name;
     public FGuid Guid;
@@ -44,6 +46,7 @@ public class Skeleton : IDisposable
 
     public Skeleton(FReferenceSkeleton referenceSkeleton) : this()
     {
+        _referenceSkeleton = referenceSkeleton;
         BoneCount = referenceSkeleton.FinalRefBoneInfo.Length;
         for (int boneIndex = 0; boneIndex < BoneCount; boneIndex++)
         {
@@ -64,6 +67,7 @@ public class Skeleton : IDisposable
                 bone.Rest.Relation = parentBone.Rest.Matrix;
                 parentBone.LoweredChildNames.Add(boneName);
             }
+            else bone.Rest.Scale = FVector.OneVector;
 
             if (boneIndex == 0) SelectedBone = boneName;
             BonesByLoweredName[boneName] = bone;
@@ -154,11 +158,13 @@ public class Skeleton : IDisposable
         for (int s = 0; s < animation.Sequences.Count; s++)
         {
             var sequence = animation.Sequences[s];
+            if (sequence.Tracks is not { Count: > 0 })
+                continue;
             foreach (var bone in BonesByLoweredName.Values.Where(bone => sequence.OriginalSequence.FindTrackForBoneIndex(bone.SkeletonIndex) >= 0))
             {
                 bone.AnimatedBySequences.Add(s);
             }
-            sequence.RetargetTracks(animation.Skeleton);
+            sequence.RetargetTracks(_referenceSkeleton ?? animation.Skeleton.ReferenceSkeleton);
         }
 
 #if DEBUG
@@ -203,6 +209,7 @@ public class Skeleton : IDisposable
 
                 sequence.Tracks[bone.SkeletonIndex].GetBoneTransform(f, sequence.NumFrames, ref boneOrientation, ref bonePosition, ref boneScale);
                 if (!bone.IsRoot) boneMatrix = _boneMatriceAtFrame[bone.ParentIndex];
+                else boneScale = bone.Rest.Scale;
                 bonePosition = rotationOnly ? bone.Rest.Position : bonePosition * Constants.SCALE_DOWN_RATIO;
 
                 boneMatrix = new Transform

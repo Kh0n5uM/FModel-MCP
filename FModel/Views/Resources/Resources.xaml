@@ -98,33 +98,20 @@
         </Setter>
     </Style>
 
-    <Style x:Key="DirectoryFilesListBox"
-           TargetType="ListBox"
-           BasedOn="{StaticResource {x:Type ListBox}}">
-        <Setter Property="ItemsSource"
-                Value="{Binding CUE4Parse.GameDirectory.DirectoryFilesView, IsAsync=True}" />
-        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility"
-                Value="Disabled" />
-        <Setter Property="adonisExtensions:ScrollViewerExtension.VerticalScrollBarExpansionMode"
-                Value="NeverExpand" />
-        <Setter Property="adonisExtensions:ScrollViewerExtension.VerticalScrollBarPlacement"
-                Value="Docked" />
+    <Style x:Key="DirectoryFilesListBox" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+        <Setter Property="ItemsSource" Value="{Binding CUE4Parse.GameDirectory.DirectoryFilesView, IsAsync=True}" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+        <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+        <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+        <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
+        <Setter Property="adonisExtensions:ScrollViewerExtension.VerticalScrollBarExpansionMode" Value="NeverExpand" />
+        <Setter Property="adonisExtensions:ScrollViewerExtension.VerticalScrollBarPlacement" Value="Docked" />
         <Setter Property="ItemContainerStyle">
             <Setter.Value>
-                <Style TargetType="{x:Type ListBoxItem}"
-                       BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                    <Setter Property="HorizontalContentAlignment"
-                            Value="Stretch" />
-                    <Setter Property="IsEnabled"
-                            Value="{Binding IsEnabled}" />
-                    <Setter Property="Margin"
-                            Value="0 1" />
-                    <Setter Property="Padding"
-                            Value="7 5" />
-                    <Setter Property="BorderBrush"
-                            Value="Transparent" />
-                    <Setter Property="BorderThickness"
-                            Value="1" />
+                <Style TargetType="{x:Type ListBoxItem}" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
                 </Style>
             </Setter.Value>
         </Setter>
@@ -135,97 +122,64 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="95" />
-                            <ColumnDefinition Width="85" />
+                            <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="75" />
                         </Grid.ColumnDefinitions>
-                        <Image x:Name="ListImage"
-                               Source="/FModel;component/Resources/archive.png"
-                               Width="16"
-                               Height="16"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               Margin="0 0 4 0"
+
+                        <Image x:Name="ListImage" Source="/FModel;component/Resources/archive.png"
+                               Width="16" Height="16" HorizontalAlignment="Center" Margin="0 0 4 0"
                                RenderOptions.BitmapScalingMode="HighQuality" />
-                        <TextBlock Grid.Column="1"
-                                   VerticalAlignment="Center"
-                                   HorizontalAlignment="Left"
-                                   Text="{Binding Name}"
-                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" HorizontalAlignment="Left" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Grid.Column="2"
-                                   Margin="12 0 8 0"
-                                   VerticalAlignment="Center"
+                                   Margin="10 0 0 0"
                                    HorizontalAlignment="Right"
-                                   Foreground="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}"
-                                   Opacity="0.75"
+                                   VerticalAlignment="Bottom"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource {x:Static adonisUi:Brushes.DisabledForegroundBrush}}"
                                    Text="{Binding FileCount, StringFormat={}{0:N0} files}" />
                         <TextBlock x:Name="LengthText"
-                                   Grid.Column="3"
-                                   Margin="8 0 0 0"
-                                   VerticalAlignment="Center"
-                                   HorizontalAlignment="Right"
-                                   Text="{Binding Length, Converter={x:Static converters:SizeToStringConverter.Instance}}" />
+                                   Grid.Column="3" HorizontalAlignment="Right" Text="{Binding Length, Converter={x:Static converters:SizeToStringConverter.Instance}}"
+                                   Margin="10 0 0 0" />
                     </Grid>
                     <DataTemplate.Triggers>
-                        <DataTrigger Binding="{Binding IsEnabled}"
-                                     Value="True">
-                            <Setter TargetName="ListImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/archive_enabled.png" />
+                        <DataTrigger Binding="{Binding IsEnabled}" Value="True">
+                            <Setter TargetName="ListImage" Property="Source" Value="/FModel;component/Resources/archive_enabled.png" />
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding IsEnabled}"
-                                     Value="False">
-                            <Setter TargetName="ListImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/archive_disabled.png" />
+                        <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                            <Setter TargetName="ListImage" Property="Source" Value="/FModel;component/Resources/archive_disabled.png" />
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding IsLooseFilesContainer}"
-                                     Value="True">
-                            <Setter TargetName="LengthText"
-                                    Property="Visibility"
-                                    Value="Collapsed" />
-                            <Setter TargetName="ListImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/asset.png" />
+                        <DataTrigger Binding="{Binding IsLooseFilesContainer}" Value="True">
+                            <Setter TargetName="LengthText" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="ListImage" Property="Source" Value="/FModel;component/Resources/asset.png" />
                         </DataTrigger>
                     </DataTemplate.Triggers>
                 </DataTemplate>
             </Setter.Value>
         </Setter>
         <Style.Triggers>
-            <DataTrigger Binding="{Binding Items.Count, RelativeSource={RelativeSource Self}, FallbackValue=0}"
-                         Value="0">
+            <DataTrigger Binding="{Binding Items.Count, RelativeSource={RelativeSource Self}, FallbackValue=0}" Value="0">
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate>
                             <Grid>
-                                <TextBlock Text="No archives found in the specified directory"
-                                           FontWeight="SemiBold"
-                                           TextAlignment="Center"
+                                <TextBlock Text="No archives found in the specified directory" FontWeight="SemiBold" TextAlignment="Center"
                                            Foreground="{DynamicResource {x:Static adonisUi:Brushes.ErrorBrush}}" />
                             </Grid>
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
             </DataTrigger>
-            <DataTrigger Binding="{Binding LoadingMode, Source={x:Static settings:UserSettings.Default}}"
-                         Value="{x:Static local:ELoadingMode.Multiple}">
-                <Setter Property="SelectionMode"
-                        Value="Extended" />
+            <DataTrigger Binding="{Binding LoadingMode, Source={x:Static settings:UserSettings.Default}}" Value="{x:Static local:ELoadingMode.Multiple}">
+                <Setter Property="SelectionMode" Value="Extended" />
             </DataTrigger>
-            <DataTrigger Binding="{Binding LoadingMode, Source={x:Static settings:UserSettings.Default}}"
-                         Value="{x:Static local:ELoadingMode.All}">
-                <Setter Property="SelectionMode"
-                        Value="Extended" />
+            <DataTrigger Binding="{Binding LoadingMode, Source={x:Static settings:UserSettings.Default}}" Value="{x:Static local:ELoadingMode.All}">
+                <Setter Property="SelectionMode" Value="Extended" />
             </DataTrigger>
-            <DataTrigger Binding="{Binding LoadingMode, Source={x:Static settings:UserSettings.Default}}"
-                         Value="{x:Static local:ELoadingMode.AllButNew}">
-                <Setter Property="SelectionMode"
-                        Value="Extended" />
+            <DataTrigger Binding="{Binding LoadingMode, Source={x:Static settings:UserSettings.Default}}" Value="{x:Static local:ELoadingMode.AllButNew}">
+                <Setter Property="SelectionMode" Value="Extended" />
             </DataTrigger>
-            <DataTrigger Binding="{Binding LoadingMode, Source={x:Static settings:UserSettings.Default}}"
-                         Value="{x:Static local:ELoadingMode.AllButModified}">
-                <Setter Property="SelectionMode"
-                        Value="Extended" />
+            <DataTrigger Binding="{Binding LoadingMode, Source={x:Static settings:UserSettings.Default}}" Value="{x:Static local:ELoadingMode.AllButModified}">
+                <Setter Property="SelectionMode" Value="Extended" />
             </DataTrigger>
         </Style.Triggers>
     </Style>
@@ -276,69 +230,248 @@
         </Style.Triggers>
     </Style>
 
-    <Style x:Key="AssetsFolderTreeView"
-           TargetType="TreeView"
-           BasedOn="{StaticResource {x:Type TreeView}}">
-        <Setter Property="ItemsSource"
-                Value="{Binding CUE4Parse.AssetsFolder.FoldersView, IsAsync=True}" />
-        <Setter Property="adonisExtensions:ScrollViewerExtension.VerticalScrollBarExpansionMode"
-                Value="NeverExpand" />
-        <Setter Property="adonisExtensions:ScrollViewerExtension.VerticalScrollBarPlacement"
-                Value="Docked" />
-        <Setter Property="adonisExtensions:ScrollViewerExtension.HorizontalScrollBarExpansionMode"
-                Value="NeverExpand" />
-        <Setter Property="adonisExtensions:ScrollViewerExtension.HorizontalScrollBarPlacement"
-                Value="Docked" />
-        <Setter Property="HorizontalContentAlignment"
-                Value="Stretch" />
+    <LinearGradientBrush x:Key="FolderTabGradient" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFE8C480" Offset="0" />
+        <GradientStop Color="#FFD9AA63" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="FolderBodyGradient" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFF3D9A4" Offset="0" />
+        <GradientStop Color="#FFE5BD77" Offset="1" />
+    </LinearGradientBrush>
+    <DrawingImage x:Key="TreeFolderClosedImage">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="{StaticResource FolderTabGradient}"
+                                 Geometry="M20 34 H54 L62 46 H108 C112 46 115 49 115 53 V60 H13 V45 C13 39 16 34 20 34 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#AC783F" Thickness="5" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="{StaticResource FolderBodyGradient}"
+                                 Geometry="M13 60 H115 V104 C115 110 110 115 104 115 H24 C18 115 13 110 13 104 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#AC783F" Thickness="5" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <DrawingImage x:Key="TreeFolderOpenImage">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="{StaticResource FolderTabGradient}"
+                                 Geometry="M20 34 H54 L62 46 H103 C108 46 111 49 111 54 V105 H13 V45 C13 39 16 34 20 34 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#AC783F" Thickness="5" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="{StaticResource FolderBodyGradient}"
+                                 Geometry="M30 65 H121 L104 108 C102 113 99 115 93 115 H24 C18 115 14 111 13 106 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#AC783F" Thickness="5" LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <Style x:Key="FolderExpanderStyle" TargetType="ToggleButton">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="ClickMode" Value="Press" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border Background="Transparent">
+                        <Viewbox x:Name="Arrow"
+                                 Tag="-90"
+                                 Width="16"
+                                 Height="16"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center"
+                                 RenderTransformOrigin="0.5,0.5">
+                            <Viewbox.RenderTransform>
+                                <RotateTransform x:Name="ArrowRotation"
+                                                 Angle="{Binding Tag, ElementName=Arrow}" />
+                            </Viewbox.RenderTransform>
+                            <Canvas Width="24"
+                                    Height="24">
+                                <Path Fill="{TemplateBinding Foreground}"
+                                      Data="{StaticResource ArrowIcon}" />
+                            </Canvas>
+                        </Viewbox>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked"
+                                 Value="True">
+                            <Setter TargetName="Arrow"
+                                    Property="Tag"
+                                    Value="-45" />
+                        </Trigger>
+                        <EventTrigger RoutedEvent="controls:FolderTree.ExpandArrow">
+                            <BeginStoryboard x:Name="ExpandArrow">
+                                <Storyboard>
+                                    <DoubleAnimation Storyboard.TargetName="ArrowRotation"
+                                                     Storyboard.TargetProperty="Angle"
+                                                     From="-90"
+                                                     To="-45"
+                                                     FillBehavior="Stop"
+                                                     Duration="0:0:0.2" />
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </EventTrigger>
+                        <EventTrigger RoutedEvent="controls:FolderTree.CollapseArrow">
+                            <BeginStoryboard x:Name="CollapseArrow">
+                                <Storyboard>
+                                    <DoubleAnimation Storyboard.TargetName="ArrowRotation"
+                                                     Storyboard.TargetProperty="Angle"
+                                                     From="-45"
+                                                     To="-90"
+                                                     FillBehavior="Stop"
+                                                     Duration="0:0:0.2" />
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </EventTrigger>
+                        <EventTrigger RoutedEvent="FrameworkElement.Unloaded">
+                            <RemoveStoryboard BeginStoryboardName="ExpandArrow" />
+                            <RemoveStoryboard BeginStoryboardName="CollapseArrow" />
+                        </EventTrigger>
+                        <DataTrigger Binding="{Binding Folders.Count}"
+                                     Value="0">
+                            <Setter Property="Visibility"
+                                    Value="Hidden" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="AssetsFolderListBox" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+        <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+        <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+        <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+        <Setter Property="VirtualizingPanel.ScrollUnit" Value="Item" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="adonisExtensions:ScrollViewerExtension.VerticalScrollBarExpansionMode" Value="NeverExpand" />
+        <Setter Property="adonisExtensions:ScrollViewerExtension.VerticalScrollBarPlacement" Value="Docked" />
+        <Setter Property="adonisExtensions:ScrollViewerExtension.HorizontalScrollBarExpansionMode" Value="NeverExpand" />
+        <Setter Property="adonisExtensions:ScrollViewerExtension.HorizontalScrollBarPlacement" Value="Docked" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemContainerStyle">
+            <Setter.Value>
+                <Style TargetType="{x:Type ListBoxItem}"
+                       BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="HorizontalContentAlignment"
+                            Value="Stretch" />
+                    <Setter Property="ContextMenu"
+                            Value="{StaticResource FolderContextMenu}" />
+                    <Setter Property="Padding"
+                            Value="0" />
+                    <Setter Property="Margin"
+                            Value="{Binding Indent}" />
+                </Style>
+            </Setter.Value>
+        </Setter>
         <Setter Property="ItemTemplate">
             <Setter.Value>
-                <HierarchicalDataTemplate ItemsSource="{Binding FoldersView, IsAsync=True}">
-                    <StackPanel Orientation="Horizontal">
-                        <Image x:Name="TreeImage"
-                               Source="/FModel;component/Resources/folder.png"
-                               Width="16"
-                               Height="16"
-                               HorizontalAlignment="Center"
-                               Margin="0 0 3.5 0" />
-                        <Border x:Name="TreeBadge"
-                                CornerRadius="5"
-                                Height="10"
-                                MinWidth="10"
-                                Background="#705542"
-                                Margin="-10.5 0 4.5 0"
-                                VerticalAlignment="Bottom">
-                            <TextBlock Text="{Binding AssetsList.Assets.Count}"
-                                       Margin="2.5 0 2.5 0"
-                                       Padding="1 0 0 0"
-                                       FontSize="7"
-                                       Foreground="White"
+                <DataTemplate>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ToggleButton Grid.Column="0"
+                                      Style="{StaticResource FolderExpanderStyle}"
+                                      IsChecked="{Binding IsExpanded, Mode=OneWay}" />
+                        <StackPanel Grid.Column="1"
+                                    Grid.ColumnSpan="2"
+                                    Orientation="Horizontal"
+                                    Margin="0 3 0 3">
+                            <Grid Width="16"
+                                  Height="16"
+                                  Margin="0 0 3.5 0"
+                                  VerticalAlignment="Center">
+                                <Image x:Name="DefaultFolderIcon"
+                                       Width="16"
+                                       Height="14"
+                                       Visibility="Collapsed"
+                                       Source="{StaticResource TreeFolderClosedImage}" />
+                                <Image x:Name="CustomFolderIcon"
+                                       Width="16"
+                                       Height="16"
+                                       Source="{Binding Header, Converter={x:Static converters:FolderTreeIconConverter.Instance}}" />
+                            </Grid>
+                            <Border x:Name="TreeBadge"
+                                    CornerRadius="5"
+                                    Height="10"
+                                    MinWidth="10"
+                                    Background="#705542"
+                                    Margin="-10.5 0 4.5 0"
+                                    VerticalAlignment="Bottom">
+                                <TextBlock Text="{Binding AssetsList.Assets.Count}"
+                                           Margin="2.5 0 2.5 0"
+                                           Padding="1 0 0 0"
+                                           FontSize="7"
+                                           Foreground="White"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Center" />
+                            </Border>
+                            <TextBlock Text="{Binding Header}"
                                        VerticalAlignment="Center"
-                                       HorizontalAlignment="Center" />
-                        </Border>
-                        <TextBlock Text="{Binding Header}"
-                                   HorizontalAlignment="Left">
-                            <TextBlock.ToolTip>
-                                <ToolTip>
-                                    <TextBlock>
-                                        <TextBlock.Text>
-                                            <MultiBinding StringFormat="{}{0} has {1} folders and {2} packages">
-                                                <Binding Path="Header" />
-                                                <Binding Path="FoldersView.Count" />
-                                                <Binding Path="AssetsList.Assets.Count" />
-                                            </MultiBinding>
-                                        </TextBlock.Text>
-                                    </TextBlock>
-                                </ToolTip>
-                            </TextBlock.ToolTip>
-                        </TextBlock>
-                    </StackPanel>
-                    <HierarchicalDataTemplate.Triggers>
-                        <DataTrigger Binding="{Binding FoldersView.Count}"
-                                     Value="0">
-                            <Setter TargetName="TreeImage"
+                                       HorizontalAlignment="Left">
+                                <TextBlock.ToolTip>
+                                    <ToolTip>
+                                        <TextBlock>
+                                            <TextBlock.Text>
+                                                <MultiBinding StringFormat="{}{0} has {1} folders and {2} packages">
+                                                    <Binding Path="Header" />
+                                                    <Binding Path="Folders.Count" />
+                                                    <Binding Path="AssetsList.Assets.Count" />
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </ToolTip>
+                                </TextBlock.ToolTip>
+                            </TextBlock>
+                        </StackPanel>
+                    </Grid>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsExpanded}"
+                                     Value="True">
+                            <Setter TargetName="DefaultFolderIcon"
                                     Property="Source"
-                                    Value="/FModel;component/Resources/empty_folder.png" />
+                                    Value="{StaticResource TreeFolderOpenImage}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}"
+                                     Value="True">
+                            <Setter TargetName="DefaultFolderIcon"
+                                    Property="Source"
+                                    Value="{StaticResource TreeFolderOpenImage}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Source, ElementName=CustomFolderIcon}"
+                                     Value="{x:Null}">
+                            <Setter TargetName="CustomFolderIcon"
+                                    Property="Visibility"
+                                    Value="Collapsed" />
+                            <Setter TargetName="DefaultFolderIcon"
+                                    Property="Visibility"
+                                    Value="Visible" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding AssetsList.Assets.Count}"
                                      Value="0">
@@ -346,408 +479,10 @@
                                     Property="Visibility"
                                     Value="Collapsed" />
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Config">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/gear.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Plugins">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/puzzle.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Windows">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/windows.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Android">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/android.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="IOS">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/apple.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Mac">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/apple.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Linux">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/linux.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="LinuxAArch64">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/linux.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Unix">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/unix.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Weapons">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/weapon.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Localization">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/localization.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Internationalization">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/localization.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="UI">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/ui.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Sounds">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/sound.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="2dAssets">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/texture.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Textures">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/texture.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Engine">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/engine.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="EngineContent">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/engine.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Platforms">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/pc.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Fortnite">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/fortnite.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="FortniteGame">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/fortnitebr.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="WorldExplorers">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/battlebreakers.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="OakGame">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/borderlands.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="ShooterGame">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/valorant.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="RogueCompany">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/roguecompany.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="g3">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/spellbreak.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="SwGame">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/fallenorder.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Prospect">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/thecycle.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Materials">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/materialicon.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header, Converter={x:Static converters:CaseInsensitiveStringEqualsConverter.Instance}, ConverterParameter='Blueprints'}"
-                                     Value="True">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/blueprint.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Cinematics">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/cinematics.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Movies">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/cinematics.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Audio">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/sound.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Creative">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/creative.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header}"
-                                     Value="Athena">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/athena.png" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Header, Converter={x:Static converters:CaseInsensitiveStringEqualsConverter.Instance}, ConverterParameter='StateOfDecay2'}"
-                                     Value="True">
-                            <Setter TargetName="TreeImage"
-                                    Property="Source"
-                                    Value="/FModel;component/Resources/stateofdecay2.png" />
-                        </DataTrigger>
-                    </HierarchicalDataTemplate.Triggers>
-                </HierarchicalDataTemplate>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
             </Setter.Value>
         </Setter>
-        <Setter Property="ItemContainerStyle">
-            <Setter.Value>
-                <Style TargetType="{x:Type TreeViewItem}"
-                       BasedOn="{StaticResource TreeViewItemStyle}">
-                    <Setter Property="HorizontalContentAlignment"
-                            Value="Stretch" />
-                    <Setter Property="IsSelected"
-                            Value="{Binding IsSelected, Mode=TwoWay}" />
-                    <Setter Property="IsExpanded"
-                            Value="{Binding IsExpanded, Mode=TwoWay}" />
-                    <Setter Property="ContextMenu"
-                            Value="{StaticResource FolderContextMenu}" />
-                    <Setter Property="controls:TreeViewItemBehavior.IsBroughtIntoViewWhenSelected"
-                            Value="True" />
-                    <Setter Property="Padding"
-                            Value="5 3" />
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="TreeViewItem">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition />
-                                    </Grid.RowDefinitions>
-
-                                    <Border x:Name="Border"
-                                            Grid.Row="0"
-                                            Grid.Column="0"
-                                            Grid.ColumnSpan="3"
-                                            Background="{TemplateBinding Background}"
-                                            BorderBrush="{TemplateBinding BorderBrush}"
-                                            BorderThickness="{TemplateBinding BorderThickness}"
-                                            CornerRadius="{TemplateBinding adonisExtensions:CornerRadiusExtension.CornerRadius}" />
-
-                                    <Border x:Name="SpotlightLayer"
-                                            Grid.Row="0"
-                                            Grid.Column="0"
-                                            Grid.ColumnSpan="3"
-                                            Background="{TemplateBinding adonisExtensions:CursorSpotlightExtension.BackgroundBrush}"
-                                            BorderBrush="{TemplateBinding adonisExtensions:CursorSpotlightExtension.BorderBrush}"
-                                            BorderThickness="{TemplateBinding BorderThickness}"
-                                            CornerRadius="{TemplateBinding adonisExtensions:CornerRadiusExtension.CornerRadius}"
-                                            adonisExtensions:CursorSpotlightExtension.MouseEventSource="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType=TreeViewItem}}"
-                                            SnapsToDevicePixels="False" />
-
-                                    <ToggleButton x:Name="Expander"
-                                                  Grid.Row="0"
-                                                  Grid.Column="0"
-                                                  Width="12"
-                                                  Height="12"
-                                                  Focusable="False"
-                                                  ClickMode="Press"
-                                                  Foreground="{TemplateBinding Foreground}"
-                                                  IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"
-                                                  ContentTemplate="{DynamicResource {x:Static adonisUi:Templates.Expander}}"
-                                                  RenderTransformOrigin="0.5, 0.5">
-                                        <ToggleButton.Template>
-                                            <ControlTemplate TargetType="ToggleButton">
-                                                <Border Background="Transparent">
-                                                    <Viewbox Width="16"
-                                                             Height="16"
-                                                             HorizontalAlignment="Center">
-                                                        <Canvas Width="24"
-                                                                Height="24">
-                                                            <Path Fill="{TemplateBinding Foreground}"
-                                                                  Data="{StaticResource ArrowIcon}" />
-                                                        </Canvas>
-                                                    </Viewbox>
-                                                </Border>
-                                            </ControlTemplate>
-                                        </ToggleButton.Template>
-                                        <ToggleButton.Margin>
-                                            <MultiBinding Converter="{x:Static adonisConverters:ValuesToThicknessConverter.Instance}">
-                                                <Binding Path="Padding.Left"
-                                                         RelativeSource="{RelativeSource TemplatedParent}" />
-                                                <Binding Source="0" />
-                                                <Binding Source="8" />
-                                                <Binding Source="0" />
-                                            </MultiBinding>
-                                        </ToggleButton.Margin>
-                                        <ToggleButton.RenderTransform>
-                                            <RotateTransform x:Name="ExpanderRotateTransform"
-                                                             Angle="-90" />
-                                        </ToggleButton.RenderTransform>
-                                    </ToggleButton>
-
-                                    <ContentPresenter x:Name="PART_Header"
-                                                      Grid.Row="0"
-                                                      Grid.Column="1"
-                                                      ContentSource="Header"
-                                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}">
-                                        <ContentPresenter.Margin>
-                                            <MultiBinding Converter="{x:Static adonisConverters:ValuesToThicknessConverter.Instance}">
-                                                <Binding>
-                                                    <Binding.Source>
-                                                        <system:Double>-5</system:Double>
-                                                    </Binding.Source>
-                                                </Binding>
-                                                <Binding Path="Padding.Top"
-                                                         RelativeSource="{RelativeSource TemplatedParent}" />
-                                                <Binding Path="Padding.Right"
-                                                         RelativeSource="{RelativeSource TemplatedParent}" />
-                                                <Binding Path="Padding.Bottom"
-                                                         RelativeSource="{RelativeSource TemplatedParent}" />
-                                            </MultiBinding>
-                                        </ContentPresenter.Margin>
-                                    </ContentPresenter>
-
-                                    <ItemsPresenter x:Name="ItemsHost"
-                                                    Grid.Row="1"
-                                                    Grid.Column="1"
-                                                    Grid.ColumnSpan="2" />
-                                </Grid>
-                                <ControlTemplate.Triggers>
-
-                                    <Trigger Property="IsExpanded"
-                                             Value="False">
-                                        <Setter TargetName="ItemsHost"
-                                                Property="Visibility"
-                                                Value="Collapsed" />
-                                    </Trigger>
-
-                                    <Trigger Property="IsExpanded"
-                                             Value="True">
-                                        <Trigger.EnterActions>
-                                            <BeginStoryboard>
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetProperty="Angle"
-                                                                     Storyboard.TargetName="ExpanderRotateTransform"
-                                                                     Duration="00:00:0.2"
-                                                                     To="-45" />
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </Trigger.EnterActions>
-                                        <Trigger.ExitActions>
-                                            <BeginStoryboard>
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetProperty="Angle"
-                                                                     Storyboard.TargetName="ExpanderRotateTransform"
-                                                                     Duration="00:00:0.2"
-                                                                     From="-45" />
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </Trigger.ExitActions>
-                                    </Trigger>
-
-                                    <Trigger Property="HasItems"
-                                             Value="False">
-                                        <Setter TargetName="Expander"
-                                                Property="Visibility"
-                                                Value="Hidden" />
-                                    </Trigger>
-
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-            </Setter.Value>
-        </Setter>
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding Items.Count, RelativeSource={RelativeSource Self}, FallbackValue=0}"
-                         Value="0">
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate>
-                            <Grid>
-                                <TextBlock Text="No folders found in archives, make sure you loaded at least one"
-                                           FontWeight="SemiBold"
-                                           TextAlignment="Center"
-                                           Foreground="{DynamicResource {x:Static adonisUi:Brushes.ErrorBrush}}" />
-                            </Grid>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </DataTrigger>
-        </Style.Triggers>
     </Style>
 
     <Style x:Key="GameFilesTabControl" TargetType="TabControl" BasedOn="{StaticResource {x:Type TabControl}}">
@@ -973,6 +708,26 @@
                                     </MenuItem.Icon>
                                 </MenuItem>
                                 <Separator />
+                                <MenuItem Header="Show Metadata" Command="{Binding TabCommand}"  CommandParameter="Assets_Show_Metadata">
+                                    <MenuItem.Icon>
+                                        <Viewbox Width="16" Height="16">
+                                            <Canvas Width="24" Height="24">
+                                                <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource InfoIcon}" />
+                                            </Canvas>
+                                        </Viewbox>
+                                    </MenuItem.Icon>
+                                    <MenuItem.IsEnabled>
+                                        <Binding Path="PlacementTarget.SelectedItems" RelativeSource="{RelativeSource AncestorType=ContextMenu}">
+                                            <Binding.Converter>
+                                                <converters:AnyItemMeetsConditionConverter>
+                                                    <converters:AnyItemMeetsConditionConverter.Conditions>
+                                                        <converters:ItemIsUePackageCondition />
+                                                    </converters:AnyItemMeetsConditionConverter.Conditions>
+                                                </converters:AnyItemMeetsConditionConverter>
+                                            </Binding.Converter>
+                                        </Binding>
+                                    </MenuItem.IsEnabled>
+                                </MenuItem>
                                 <MenuItem Header="Find References" Command="{Binding TabCommand}"  CommandParameter="Find_References">
                                     <MenuItem.Icon>
                                         <Viewbox Width="16" Height="16">
@@ -994,84 +749,119 @@
                                         </Binding>
                                     </MenuItem.IsEnabled>
                                 </MenuItem>
-                                <Separator />
-                                <MenuItem Command="{Binding TabCommand}" CommandParameter="Save_Data">
-                                    <MenuItem.Header>
-                                        <TextBlock Text="{Binding Entry.Extension, FallbackValue='Export Raw Data', StringFormat='Export Raw Data (.{0})'}" />
-                                    </MenuItem.Header>
+                                <MenuItem Header="Decompile Blueprint" Command="{Binding TabCommand}"  CommandParameter="Assets_Decompile">
                                     <MenuItem.Icon>
                                         <Viewbox Width="16" Height="16">
                                             <Canvas Width="24" Height="24">
-                                                <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource ExportIcon}" />
+                                                <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource CppIcon}" />
                                             </Canvas>
                                         </Viewbox>
                                     </MenuItem.Icon>
-                                </MenuItem>
-                                <MenuItem Header="Extract Legacy Uasset (.uasset/.uexp)" Command="{Binding TabCommand}" CommandParameter="Save_Legacy_Uasset">
-                                    <MenuItem.Icon>
-                                        <Viewbox Width="16" Height="16">
-                                            <Canvas Width="24" Height="24">
-                                                <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource ExportIcon}" />
-                                            </Canvas>
-                                        </Viewbox>
-                                    </MenuItem.Icon>
+                                    <MenuItem.Style>
+                                        <Style TargetType="{x:Type MenuItem}" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ShowDecompileOption, Source={x:Static settings:UserSettings.Default}}" Value="False">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </MenuItem.Style>
                                     <MenuItem.IsEnabled>
-                                        <Binding Path="PlacementTarget.DataContext" RelativeSource="{RelativeSource AncestorType=ContextMenu}">
+                                        <Binding Path="PlacementTarget.SelectedItems" RelativeSource="{RelativeSource AncestorType=ContextMenu}">
                                             <Binding.Converter>
-                                                <converters:GameFileMeetsConditionConverter>
-                                                    <converters:GameFileMeetsConditionConverter.Conditions>
-                                                        <converters:GameFileIsUePackageCondition />
-                                                        <converters:GameFileIsIoStoreCondition />
-                                                    </converters:GameFileMeetsConditionConverter.Conditions>
-                                                </converters:GameFileMeetsConditionConverter>
+                                                <converters:AnyItemMeetsConditionConverter>
+                                                    <converters:AnyItemMeetsConditionConverter.Conditions>
+                                                        <converters:ItemActionCondition Action="Code" />
+                                                    </converters:AnyItemMeetsConditionConverter.Conditions>
+                                                </converters:AnyItemMeetsConditionConverter>
                                             </Binding.Converter>
                                         </Binding>
                                     </MenuItem.IsEnabled>
                                 </MenuItem>
-                                <MenuItem Header="Save Properties (.json)" Command="{Binding TabCommand}" CommandParameter="Save_Properties">
+                                <Separator />
+                                <MenuItem Header="Export">
                                     <MenuItem.Icon>
-                                        <Viewbox Width="16" Height="16">
-                                            <Canvas Width="24" Height="24">
-                                                <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource SaveIcon}" />
+                                        <Viewbox Width="16"
+                                                 Height="16">
+                                            <Canvas Width="24"
+                                                    Height="24">
+                                                <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="M12 2l.117 .007a1 1 0 0 1 .876 .876l.007 .117v4l.005 .15a2 2 0 0 0 1.838 1.844l.157 .006h4l.117 .007a1 1 0 0 1 .876 .876l.007 .117v9a3 3 0 0 1 -2.824 2.995l-.176 .005h-10a3 3 0 0 1 -2.995 -2.824l-.005 -.176v-14a3 3 0 0 1 2.824 -2.995l.176 -.005zm1 10l-5 5v2h2l5 -5a1.414 1.414 0 0 0 -2 -2" />
+                                                <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="M19 7h-4l-.001 -4.001z" />
                                             </Canvas>
                                         </Viewbox>
                                     </MenuItem.Icon>
-                                </MenuItem>
-                                <MenuItem Header="Save Texture" Command="{Binding TabCommand}" CommandParameter="Save_Textures">
-                                    <MenuItem.Icon>
-                                        <Viewbox Width="16" Height="16">
-                                            <Canvas Width="24" Height="24">
-                                                <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource TextureIcon}" />
-                                            </Canvas>
-                                        </Viewbox>
-                                    </MenuItem.Icon>
-                                </MenuItem>
-                                <MenuItem Header="Save Model" Command="{Binding TabCommand}" CommandParameter="Save_Models">
-                                    <MenuItem.Icon>
-                                        <Viewbox Width="16" Height="16">
-                                            <Canvas Width="24" Height="24">
-                                                <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource ModelIcon}" />
-                                            </Canvas>
-                                        </Viewbox>
-                                    </MenuItem.Icon>
-                                </MenuItem>
-                                <MenuItem Header="Save Animation" Command="{Binding TabCommand}" CommandParameter="Save_Animations">
-                                    <MenuItem.Icon>
-                                        <Viewbox Width="16" Height="16">
-                                            <Canvas Width="24" Height="24">
-                                                <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource AnimationIcon}" />
-                                            </Canvas>
-                                        </Viewbox>
-                                    </MenuItem.Icon>
-                                </MenuItem>
-                                <MenuItem Header="Save Audio" Command="{Binding TabCommand}" CommandParameter="Save_Audio">
-                                    <MenuItem.Icon>
-                                        <Viewbox Width="16" Height="16">
-                                            <Canvas Width="24" Height="24">
-                                                <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource AudioIcon}" />
-                                            </Canvas>
-                                        </Viewbox>
-                                    </MenuItem.Icon>
+
+                                    <MenuItem Command="{Binding TabCommand}" CommandParameter="Save_Data">
+                                        <MenuItem.Header>
+                                            <TextBlock Text="{Binding Entry.Extension, FallbackValue='Raw Data', StringFormat='Raw Data (.{0})'}" />
+                                        </MenuItem.Header>
+                                        <MenuItem.Icon>
+                                            <Viewbox Width="16" Height="16">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource ExportIcon}" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Legacy Uasset (.uasset/.uexp)" Command="{Binding TabCommand}" CommandParameter="Save_Legacy_Uasset"><MenuItem.Icon><Viewbox Width="16" Height="16"><Canvas Width="24" Height="24"><Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource ExportIcon}" /></Canvas></Viewbox></MenuItem.Icon><MenuItem.IsEnabled><Binding Path="PlacementTarget.DataContext" RelativeSource="{RelativeSource AncestorType=ContextMenu}"><Binding.Converter><converters:GameFileMeetsConditionConverter><converters:GameFileMeetsConditionConverter.Conditions><converters:GameFileIsUePackageCondition /><converters:GameFileIsIoStoreCondition /></converters:GameFileMeetsConditionConverter.Conditions></converters:GameFileMeetsConditionConverter></Binding.Converter></Binding></MenuItem.IsEnabled></MenuItem>
+                                    <MenuItem Header="Properties (.json)" Command="{Binding TabCommand}" CommandParameter="Save_Properties">
+                                        <MenuItem.Icon>
+                                            <Viewbox Width="16" Height="16">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource SaveIcon}" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Texture" Command="{Binding TabCommand}" CommandParameter="Save_Textures">
+                                        <MenuItem.Icon>
+                                            <Viewbox Width="16" Height="16">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource TextureIcon}" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Model" Command="{Binding TabCommand}" CommandParameter="Save_Models">
+                                        <MenuItem.Icon>
+                                            <Viewbox Width="16" Height="16">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource ModelIcon}" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="World" Command="{Binding TabCommand}" CommandParameter="Save_Worlds">
+                                        <MenuItem.Icon>
+                                            <Viewbox Width="16" Height="16">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path StrokeThickness="2" Stroke="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource World1}" />
+                                                    <Path StrokeThickness="2" Stroke="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource World2}" />
+                                                    <Path StrokeThickness="2" Stroke="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource World3}" />
+                                                    <Path StrokeThickness="2" Stroke="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource World4}" />
+                                                    <Path StrokeThickness="2" Stroke="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource World5}" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Animation" Command="{Binding TabCommand}" CommandParameter="Save_Animations">
+                                        <MenuItem.Icon>
+                                            <Viewbox Width="16" Height="16">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource AnimationIcon}" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Audio" Command="{Binding TabCommand}" CommandParameter="Save_Audio">
+                                        <MenuItem.Icon>
+                                            <Viewbox Width="16" Height="16">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Fill="{DynamicResource {x:Static adonisUi:Brushes.ForegroundBrush}}" Data="{StaticResource AudioIcon}" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
                                 </MenuItem>
                                 <Separator />
                                 <MenuItem Header="Open Properties" Command="{Binding TabCommand}" CommandParameter="Open_Properties">
@@ -1094,7 +884,7 @@
                                         </Viewbox>
                                     </MenuItem.Icon>
                                 </MenuItem>
-                                <MenuItem Header="Copy Package Path" Command="{Binding TabCommand}" CommandParameter="Copy_Asset_Path">
+                                <MenuItem Header="Copy">
                                     <MenuItem.Icon>
                                         <Viewbox Width="16" Height="16">
                                             <Canvas Width="24" Height="24">
@@ -1102,11 +892,38 @@
                                             </Canvas>
                                         </Viewbox>
                                     </MenuItem.Icon>
+                                    <MenuItem Header="Package Path" Command="{Binding TabCommand}" CommandParameter="File_Path" />
+                                    <MenuItem Header="Package Name" Command="{Binding TabCommand}" CommandParameter="File_Name" />
+                                    <MenuItem Header="Directory Path" Command="{Binding TabCommand}" CommandParameter="Directory_Path" />
+                                    <MenuItem Header="Package Path w/o Extension" Command="{Binding TabCommand}" CommandParameter="File_Path_No_Extension" />
+                                    <MenuItem Header="Package Name w/o Extension" Command="{Binding TabCommand}" CommandParameter="File_Name_No_Extension" />
                                 </MenuItem>
                             </ContextMenu>
                         </Setter.Value>
                     </Setter>
                 </Style>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type controls:HotkeyPresenter}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <Border Margin="2, 0, 0, 0" Padding="5, 2" CornerRadius="3"
+                            Background="{DynamicResource {x:Static adonisUi:Brushes.Layer1HighlightBrush}}">
+                        <TextBlock Text="{Binding}" FontSize="10" />
+                    </Border>
+                </DataTemplate>
             </Setter.Value>
         </Setter>
     </Style>
@@ -1162,13 +979,13 @@
                                                   HorizontalAlignment="Stretch"
                                                   Margin="{Binding Margin, ElementName=ItemHeader}"/>
 
-                                <TextBlock x:Name="RippleLayerInputGesturePresenter"
-                                           Grid.Column="2"
-                                           Text="{TemplateBinding InputGestureText}"
-                                           TextElement.Foreground="{Binding Foreground, RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type adonisControls:RippleHost}}}"
-                                           VerticalAlignment="Center"
-                                           HorizontalAlignment="Stretch"
-                                           Margin="{Binding Margin, ElementName=InputGesturePresenter}"/>
+                                <controls:HotkeyPresenter x:Name="RippleLayerInputGesturePresenter"
+                                                          Grid.Column="2"
+                                                          Gesture="{TemplateBinding InputGestureText}"
+                                                          TextElement.Foreground="{Binding Foreground, RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type adonisControls:RippleHost}}}"
+                                                          VerticalAlignment="Center"
+                                                          HorizontalAlignment="Right"
+                                                          Margin="{Binding Margin, ElementName=InputGesturePresenter}"/>
 
                                 <Viewbox x:Name="RippleLayerArrowPresenter"
                                          Grid.Column="3"
@@ -1214,13 +1031,13 @@
                                               HorizontalAlignment="Stretch"
                                               Margin="4, 0"/>
 
-                            <TextBlock x:Name="InputGesturePresenter"
-                                       Grid.Column="3"
-                                       Text="{TemplateBinding InputGestureText}"
-                                       Foreground="{TemplateBinding Foreground}"
-                                       VerticalAlignment="Center"
-                                       HorizontalAlignment="Stretch"
-                                       Margin="4, 0"/>
+                            <controls:HotkeyPresenter x:Name="InputGesturePresenter"
+                                                      Grid.Column="3"
+                                                      Gesture="{TemplateBinding InputGestureText}"
+                                                      TextElement.Foreground="{TemplateBinding Foreground}"
+                                                      VerticalAlignment="Center"
+                                                      HorizontalAlignment="Right"
+                                                      Margin="4, 0"/>
 
                             <Viewbox x:Name="ArrowPresenter"
                                         Grid.Column="4"
@@ -1440,7 +1257,7 @@
                                           HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
                                           IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                          Style="{StaticResource CustomExpanderDownHeaderStyle}"/>
+                                          Style="{DynamicResource CustomExpanderDownHeaderStyle}"/>
 
                             <Border x:Name="ExpandSiteContainerWrapper"
                                     DockPanel.Dock="Bottom"
@@ -1647,6 +1464,16 @@
 
     <Style x:Key="UComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
         <Setter Property="adonisExtensions:WatermarkExtension.Watermark" Value="UE5 / UE4 / GameName..." />
+        <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+        <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+        <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBox">
@@ -1899,6 +1726,20 @@
                 <Setter Property="Foreground" Value="{DynamicResource {x:Static adonisUi:Brushes.Layer4BorderBrush}}"/>
                 <Setter Property="Background" Value="{DynamicResource {x:Static adonisUi:Brushes.Layer4BackgroundBrush}}"/>
             </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="StatusBarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=StatusBar}}"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+        <Setter Property="BorderThickness" Value="0"/>
+
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="adonisExtensions:CursorSpotlightExtension.BackgroundBrush" Value="#33FFFFFF"/>
+            </Trigger>
+
         </Style.Triggers>
     </Style>
 
@@ -2233,6 +2074,29 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- Just to keep border color during toggle -->
+    <Style x:Key="ExplorerViewToggleButton"
+           TargetType="{x:Type ToggleButton}"
+           BasedOn="{StaticResource {x:Type ToggleButton}}">
+        <Setter Property="Width"
+                Value="32" />
+        <Setter Property="Height"
+                Value="28" />
+        <Setter Property="Padding"
+                Value="7" />
+        <Setter Property="BorderThickness"
+                Value="1" />
+        <Setter Property="BorderBrush"
+                Value="{DynamicResource {x:Static adonisUi:Brushes.Layer0BorderBrush}}" />
+        <Style.Triggers>
+            <Trigger Property="IsChecked"
+                     Value="True">
+                <Setter Property="BorderBrush"
+                        Value="{DynamicResource {x:Static adonisUi:Brushes.Layer1InteractionBorderBrush}}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
 </ResourceDictionary>

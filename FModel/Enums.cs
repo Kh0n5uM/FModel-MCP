@@ -109,8 +109,9 @@ public enum EBulkType
     Audio =         1 << 5,
     Code =          1 << 6,
     Raw =           1 << 7,
-    LegacyRaw =     1 << 8,
-    MaterialShaderLib = 1 << 9,
+    Worlds =        1 << 8,
+    LegacyRaw =     1 << 9,
+    MaterialShaderLib = 1 << 10,
 }
 
 public enum EAssetCategory : uint
@@ -131,6 +132,8 @@ public enum EAssetCategory : uint
         SkeletalMesh = Mesh + 2,
         CustomizableObject = Mesh + 3,
         NaniteDisplacedMesh = Mesh + 4,
+        GeometryCollection = Mesh + 5,
+        ChaosClothAsset = Mesh + 6,
     Texture = AssetCategoryExtensions.CategoryBase + (3 << 16),
     Materials = AssetCategoryExtensions.CategoryBase + (4 << 16),
         Material = Materials + 1,
@@ -166,10 +169,26 @@ public enum EAssetCategory : uint
         RocoKingdomWorld = GameSpecific + 3,
         DeltaForce = GameSpecific + 4,
         LegoBatman = GameSpecific + 5,
+        ArcSys = GameSpecific + 6,
+        GothamKnights = GameSpecific + 7,
+}
+
+public enum EAssetFamily
+{
+    None,
+    Criware,
+    Wwise,
+    FMod,
 }
 
 public enum EUnluacMode
 {
     Decompile,
     Disassemble,
+}
+
+public enum EExplorerViewMode
+{
+    Grid,
+    List
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -8,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using FModel.Mcp;
+using FModel.Extensions;
 using FModel.Services;
 using FModel.Settings;
 using FModel.ViewModels;
@@ -22,7 +24,7 @@ namespace FModel;
 /// </summary>
 public partial class MainWindow
 {
-    public static MainWindow YesWeCats;
+    public static MainWindow Instance => (MainWindow) Application.Current.MainWindow;
     private ThreadWorkerViewModel _threadWorkerView => ApplicationService.ThreadWorkerView;
     private ApplicationViewModel _applicationView => ApplicationService.ApplicationView;
     private DiscordHandler _discordHandler => DiscordService.DiscordHandler;
@@ -47,7 +49,7 @@ public partial class MainWindow
             else if (LeftTabControl.SelectedIndex == 1 && AssetsFolderName.SelectedItem is TreeItem { Parent: TreeItem parent })
             {
                 AssetsFolderName.Focus();
-                parent.IsSelected = true;
+                SelectFolder(parent);
             }
         }));
 
@@ -55,12 +57,13 @@ public partial class MainWindow
         InitializeComponent();
 
         AssetsExplorer.ItemContainerGenerator.StatusChanged += ItemContainerGenerator_StatusChanged;
+        AssetsListExplorer.ItemContainerGenerator.StatusChanged += ItemContainerGenerator_StatusChanged;
         AssetsListName.ItemContainerGenerator.StatusChanged += ItemContainerGenerator_StatusChanged;
         AssetsExplorer.SelectionChanged += (_, e) => SyncSelection(AssetsListName, e);
+        AssetsListExplorer.SelectionChanged += (_, e) => SyncSelection(AssetsListName, e);
         AssetsListName.SelectionChanged += (_, e) => SyncSelection(AssetsExplorer, e);
 
         FLogger.Logger = LogRtbName;
-        YesWeCats = this;
     }
 
     // Hack to sync selection between packages tab and explorer
@@ -184,6 +187,22 @@ public partial class MainWindow
                 _ => CategoriesSelector.SelectedIndex
             };
         }
+        else if (_applicationView.Status.IsReady && UserSettings.Default.ExportData.IsTriggered(e.Key))
+            OnExportHotkey("Save_Data");
+        else if (_applicationView.Status.IsReady && UserSettings.Default.ExportProperties.IsTriggered(e.Key))
+            OnExportHotkey("Save_Properties");
+        else if (_applicationView.Status.IsReady && UserSettings.Default.ExportTextures.IsTriggered(e.Key))
+            OnExportHotkey("Save_Textures");
+        else if (_applicationView.Status.IsReady && UserSettings.Default.ExportModels.IsTriggered(e.Key))
+            OnExportHotkey("Save_Models");
+        else if (_applicationView.Status.IsReady && UserSettings.Default.ExportWorlds.IsTriggered(e.Key))
+            OnExportHotkey("Save_Worlds");
+        else if (_applicationView.Status.IsReady && UserSettings.Default.ExportAnimations.IsTriggered(e.Key))
+            OnExportHotkey("Save_Animations");
+        else if (_applicationView.Status.IsReady && UserSettings.Default.ExportAudio.IsTriggered(e.Key))
+            OnExportHotkey("Save_Audio");
+        else if (_applicationView.Status.IsReady && UserSettings.Default.ExportCode.IsTriggered(e.Key))
+            OnExportHotkey("Save_Code");
         else if (_applicationView.Status.IsReady && UserSettings.Default.FeaturePreviewNewAssetExplorer && UserSettings.Default.SwitchAssetExplorer.IsTriggered(e.Key))
             _applicationView.IsAssetsExplorerVisible = !_applicationView.IsAssetsExplorerVisible;
         else if (UserSettings.Default.AssetAddTab.IsTriggered(e.Key))
@@ -223,7 +242,7 @@ public partial class MainWindow
                 DirectoryFilesListBox.Focus();
                 break;
             case 1:
-                AssetsFolderName.Focus();
+                AssetsFolderName.FocusSelection();
                 break;
             case 2:
                 AssetsListName.Focus();
@@ -251,12 +270,7 @@ public partial class MainWindow
         }
     }
 
-    private void OnAssetsTreeMouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (sender is not TreeView { SelectedItem: TreeItem treeItem } || treeItem.Folders.Count > 0) return;
-
-        _applicationView.SelectedLeftTabIndex++;
-    }
+    private void OnFolderOpenAssets(object sender, EventArgs e) => _applicationView.SelectedLeftTabIndex = 2;
 
     private void OnPreviewTexturesToggled(object sender, RoutedEventArgs e) => ItemContainerGenerator_StatusChanged(AssetsExplorer.ItemContainerGenerator, EventArgs.Empty);
     private void ItemContainerGenerator_StatusChanged(object sender, EventArgs e)
@@ -264,32 +278,56 @@ public partial class MainWindow
         if (sender is not ItemContainerGenerator { Status: GeneratorStatus.ContainersGenerated } generator)
             return;
 
-        var foundVisibleItem = false;
-        var itemCount = generator.Items.Count;
+        var list = ReferenceEquals(generator, AssetsExplorer.ItemContainerGenerator) ? AssetsExplorer
+            : ReferenceEquals(generator, AssetsListExplorer.ItemContainerGenerator) ? AssetsListExplorer
+            : AssetsListName;
 
-        for (var i = 0; i < itemCount; i++)
+        if (!list.IsVisible || list.FindVisualChild<VirtualizingPanel>() is not { } panel)
+            return;
+
+        foreach (var container in panel.Children.OfType<ListBoxItem>())
         {
-            var container = generator.ContainerFromIndex(i);
-            if (container == null)
+            if (container is FrameworkElement { IsVisible: true, DataContext: GameFileViewModel file })
             {
-                if (foundVisibleItem) break; // we're past the visible range already
-                continue; // keep scrolling to find visible items
-            }
-
-            if (container is FrameworkElement { IsVisible: true } && generator.Items[i] is GameFileViewModel file)
-            {
-                foundVisibleItem = true;
                 file.OnIsVisible();
             }
         }
     }
 
-    private void OnAssetsTreeSelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    private void OnAssetsTreeSelectedItemChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is not TreeView { SelectedItem: TreeItem }) return;
+        if (sender is not ListBox { SelectedItem: TreeItem })
+            return;
 
         _applicationView.IsAssetsExplorerVisible = true;
         _applicationView.SelectedLeftTabIndex = 1;
+    }
+
+    public void SelectFolder(TreeItem folder)
+    {
+        _applicationView.SelectedLeftTabIndex = 1;
+        AssetsFolderName.SelectFolder(folder);
+        AssetsFolderName.FocusSelection();
+    }
+
+    public void SelectAsset(GameFileViewModel asset)
+    {
+        var useExplorer = UserSettings.Default.FeaturePreviewNewAssetExplorer;
+
+        _applicationView.SelectedLeftTabIndex = useExplorer ? 1 : 2;
+        if (useExplorer)
+        {
+            _applicationView.IsAssetsExplorerVisible = true;
+        }
+
+        var list = useExplorer ? UserSettings.Default.ExplorerViewMode == EExplorerViewMode.List ? AssetsListExplorer : AssetsExplorer : AssetsListName;
+        list.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.UpdateTarget();
+        list.UnselectAll();
+        list.SelectedItem = asset;
+        UpdateLayout();
+        var container = list.RevealItem(asset);
+        Activate();
+        container?.Focus();
     }
 
     private async void OnAssetsListMouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -335,24 +373,18 @@ public partial class MainWindow
                 await _threadWorkerView.Begin(cancellationToken => _applicationView.CUE4Parse.ExtractSelected(cancellationToken, [file.Asset]));
                 break;
             case TreeItem folder:
+                e.Handled = true;
                 ApplicationService.ApplicationView.SelectedLeftTabIndex = 1;
-
-                var parent = folder.Parent;
-                while (parent != null)
-                {
-                    parent.IsExpanded = true;
-                    parent = parent.Parent;
-                }
 
                 var childFolder = folder;
                 while (childFolder.Folders.Count == 1 && childFolder.AssetsList.Assets.Count == 0)
                 {
-                    childFolder.IsExpanded = true;
+                    _applicationView.CUE4Parse.AssetsFolder.Expand(childFolder);
                     childFolder = childFolder.Folders[0];
                 }
 
-                childFolder.IsExpanded = true;
-                childFolder.IsSelected = true;
+                _applicationView.CUE4Parse.AssetsFolder.Expand(childFolder);
+                SelectFolder(childFolder);
                 break;
         }
     }
@@ -362,25 +394,30 @@ public partial class MainWindow
         _applicationView.IsAssetsExplorerVisible = false;
     }
 
-    private async void OnFoldersPreviewKeyDown(object sender, KeyEventArgs e)
+    private void OnExportHotkey(string trigger)
     {
-        if (e.Key != Key.Enter || sender is not TreeView treeView || treeView.SelectedItem is not TreeItem folder)
+        if (!_applicationView.Status.IsReady || Keyboard.FocusedElement is not DependencyObject focused)
             return;
 
-        if ((folder.IsExpanded || folder.Folders.Count == 0) && folder.AssetsList.Assets.Count > 0)
-        {
-            _applicationView.SelectedLeftTabIndex++;
+        IList selection = focused.FindAncestor<ListBox>() == AssetsFolderName
+            ? new[] { AssetsFolderName.SelectedItem }
+            : focused.FindAncestor<ListBox>()?.SelectedItems;
+
+        var exportable = selection?.OfType<object>().Where(static item => item is TreeItem or GameFileViewModel).ToArray() ?? [];
+        if (exportable.Length == 0)
             return;
-        }
 
-        var childFolder = folder;
-        while (childFolder.Folders.Count == 1 && childFolder.AssetsList.Assets.Count == 0)
-        {
-            childFolder.IsExpanded = true;
-            childFolder = childFolder.Folders[0];
-        }
+        _applicationView.RightClickMenuCommand.Execute(new object[] { trigger, exportable });
+    }
 
-        childFolder.IsExpanded = true;
-        childFolder.IsSelected = true;
+    private CustomPopupPlacement[] OnQueueToastCustomPopupPlacement(Size popupSize, Size targetSize, Point offset)
+    {
+        return
+        [
+            new CustomPopupPlacement(
+                new Point((targetSize.Width - popupSize.Width) / 2, -popupSize.Height - 10),
+                PopupPrimaryAxis.Horizontal
+            )
+        ];
     }
 }
