@@ -21,7 +21,6 @@ public class Skeleton : IDisposable
     private BufferObject<Matrix4x4> _ssbo;
     private Matrix4x4[] _boneMatriceAtFrame;
     private readonly List<string> _breadcrumb;
-    private readonly FReferenceSkeleton _referenceSkeleton;
 
     public string Name;
     public FGuid Guid;
@@ -46,7 +45,6 @@ public class Skeleton : IDisposable
 
     public Skeleton(FReferenceSkeleton referenceSkeleton) : this()
     {
-        _referenceSkeleton = referenceSkeleton;
         BoneCount = referenceSkeleton.FinalRefBoneInfo.Length;
         for (int boneIndex = 0; boneIndex < BoneCount; boneIndex++)
         {
@@ -164,7 +162,8 @@ public class Skeleton : IDisposable
             {
                 bone.AnimatedBySequences.Add(s);
             }
-            sequence.RetargetTracks(_referenceSkeleton ?? animation.Skeleton.ReferenceSkeleton);
+            // Retargeting should not be done here (ask Asval for details).
+            //sequence.RetargetTracks(animation.Skeleton.ReferenceSkeleton);
         }
 
 #if DEBUG

@@ -112,6 +112,7 @@ public enum EBulkType
     Worlds =        1 << 8,
     LegacyRaw =     1 << 9,
     MaterialShaderLib = 1 << 10,
+    EmbeddedFiles = 1 << 11,
 }
 
 public enum EAssetCategory : uint
@@ -171,6 +172,9 @@ public enum EAssetCategory : uint
         LegoBatman = GameSpecific + 5,
         ArcSys = GameSpecific + 6,
         GothamKnights = GameSpecific + 7,
+        Nascar = GameSpecific + 8,
+    Proprietary = AssetCategoryExtensions.CategoryBase + (11 << 16),
+        Flash = Proprietary + 1
 }
 
 public enum EAssetFamily
@@ -179,6 +183,7 @@ public enum EAssetFamily
     Criware,
     Wwise,
     FMod,
+    Houdini,
 }
 
 public enum EUnluacMode
