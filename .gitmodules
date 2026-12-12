@@ -2,3 +2,6 @@
 	path = CUE4Parse
 	url = https://github.com/Kh0n5uM/CUE4Parse.git
 	branch = MCP_dev
+[submodule "Snooper"]
+	path = Snooper
+	url = https://github.com/FModel/Snooper

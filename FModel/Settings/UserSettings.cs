@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using CUE4Parse.MappingsProvider.Usmap;
 using CUE4Parse.UE4.Assets.Exports.Material;
 using CUE4Parse.UE4.Versions;
 using CUE4Parse_Conversion.Options;
@@ -12,7 +13,6 @@ using FModel.Extensions.Themes;
 using FModel.Framework;
 using FModel.ViewModels;
 using FModel.ViewModels.ApiEndpoints.Models;
-using FModel.Views.Snooper;
 using Newtonsoft.Json;
 
 namespace FModel.Settings;
@@ -21,6 +21,8 @@ public sealed class UserSettings : ViewModel
 {
     public static UserSettings Default { get; set; }
 #if DEBUG
+    public bool SuppressViewerLogs { get; set; }
+
     public static readonly string FilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FModel", "AppSettings_Debug.json");
 #else
     public static readonly string FilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FModel", "AppSettings.json");
@@ -69,7 +71,11 @@ public sealed class UserSettings : ViewModel
             Default.SaveEmbeddedMaterials,
             Default.SaveMorphTargets,
             Default.SocketExportFormat,
-            Default.CompressionFormat
+            Default.CompressionFormat,
+            Default.PngCompressionLevel,
+            Default.TgaRleCompression,
+            Default.IncludeDisabledMeshSections,
+            Default.AnimatedTextureExportFormat
         );
     }
 
@@ -86,6 +92,12 @@ public sealed class UserSettings : ViewModel
         get => _outputDirectory;
         set => SetProperty(ref _outputDirectory, value);
     }
+
+    [JsonIgnore] public string ExportsDirectory => Path.Combine(OutputDirectory, "Exports");
+    [JsonIgnore] public string BackupsDirectory => Path.Combine(OutputDirectory, "Backups");
+    [JsonIgnore] public string LogsDirectory => Path.Combine(OutputDirectory, "Logs");
+    [JsonIgnore] public string MappingsDirectory => Path.Combine(OutputDirectory, "Mappings");
+    [JsonIgnore] public string CacheDirectory => Path.Combine(OutputDirectory, ".data");
 
     private string _rawDataDirectory;
     public string RawDataDirectory
@@ -141,6 +153,16 @@ public sealed class UserSettings : ViewModel
     {
         get => _lastOpenedSettingTab;
         set => SetProperty(ref _lastOpenedSettingTab, value);
+    }
+
+    // Without Oodle
+    private EUsmapCompressionMethod _mappingCompression = EUsmapCompressionMethod.ZStandard;
+    public EUsmapCompressionMethod MappingCompression
+    {
+        get => _mappingCompression;
+        set => SetProperty(ref _mappingCompression, value is not (EUsmapCompressionMethod.Oodle or EUsmapCompressionMethod.Unknown) && Enum.IsDefined(value)
+            ? value
+            : EUsmapCompressionMethod.ZStandard);
     }
 
     private bool _isLoggerExpanded = true;
@@ -501,6 +523,13 @@ public sealed class UserSettings : ViewModel
         set => SetProperty(ref _naniteMeshExportFormat, value);
     }
 
+    private bool _includeDisabledMeshSections;
+    public bool IncludeDisabledMeshSections
+    {
+        get => _includeDisabledMeshSections;
+        set => SetProperty(ref _includeDisabledMeshSections, value);
+    }
+
     private EMeshQuality _meshQuality = EMeshQuality.Highest;
     public EMeshQuality MeshQuality
     {
@@ -508,7 +537,7 @@ public sealed class UserSettings : ViewModel
         set => SetProperty(ref _meshQuality, value);
     }
 
-    private EMaterialDepth _materialExportFormat = EMaterialDepth.TopLayerOnly;
+    private EMaterialDepth _materialExportFormat = EMaterialDepth.AllLayers;
     public EMaterialDepth MaterialExportFormat
     {
         get => _materialExportFormat;
@@ -522,11 +551,32 @@ public sealed class UserSettings : ViewModel
         set => SetProperty(ref _textureExportFormat, value);
     }
 
+    private EAnimatedTextureFormat _animatedTextureExportFormat = EAnimatedTextureFormat.Png;
+    public EAnimatedTextureFormat AnimatedTextureExportFormat
+    {
+        get => _animatedTextureExportFormat;
+        set => SetProperty(ref _animatedTextureExportFormat, value);
+    }
+
     private int _textureQuality = 100;
     public int TextureQuality
     {
         get => _textureQuality;
         set => SetProperty(ref _textureQuality, value);
+    }
+
+    private int _pngCompressionLevel = 3;
+    public int PngCompressionLevel
+    {
+        get => _pngCompressionLevel;
+        set => SetProperty(ref _pngCompressionLevel, Math.Clamp(value, 0, 9));
+    }
+
+    private bool _tgaRleCompression = true;
+    public bool TgaRleCompression
+    {
+        get => _tgaRleCompression;
+        set => SetProperty(ref _tgaRleCompression, value);
     }
 
     private ESocketFormat _socketExportFormat = ESocketFormat.Bone;
@@ -562,13 +612,6 @@ public sealed class UserSettings : ViewModel
     {
         get => _animateWithRotationOnly;
         set => SetProperty(ref _animateWithRotationOnly, value);
-    }
-
-    private Camera.WorldMode _cameraMode = Camera.WorldMode.Arcball;
-    public Camera.WorldMode CameraMode
-    {
-        get => _cameraMode;
-        set => SetProperty(ref _cameraMode, value);
     }
 
     private int _previewMaxTextureSize = 1024;
@@ -641,18 +684,11 @@ public sealed class UserSettings : ViewModel
         set => SetProperty(ref _saveHdrTexturesAsHdr, value);
     }
 
-    private bool _featurePreviewNewAssetExplorer = true;
-    public bool FeaturePreviewNewAssetExplorer
+    private EExplorerPreviewMode _explorerPreviewMode = EExplorerPreviewMode.All;
+    public EExplorerPreviewMode ExplorerPreviewMode
     {
-        get => _featurePreviewNewAssetExplorer;
-        set => SetProperty(ref _featurePreviewNewAssetExplorer, value);
-    }
-
-    private bool _previewTexturesAssetExplorer = true;
-    public bool PreviewTexturesAssetExplorer
-    {
-        get => _previewTexturesAssetExplorer;
-        set => SetProperty(ref _previewTexturesAssetExplorer, value);
+        get => _explorerPreviewMode;
+        set => SetProperty(ref _explorerPreviewMode, value);
     }
 
     private EExplorerViewMode _explorerViewMode = EExplorerViewMode.Grid;

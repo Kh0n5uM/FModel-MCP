@@ -4,15 +4,16 @@ using Serilog;
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
-using CUE4Parse;
+using Editor;
 using FModel.Framework;
 using FModel.Mcp;
 using FModel.Services;
 using FModel.Settings;
-using FModel.Views.Snooper;
+using FModel.ViewModels;
 using Newtonsoft.Json;
 using Serilog.Events;
 using Serilog.Sinks.SystemConsole.Themes;
@@ -27,6 +28,8 @@ namespace FModel;
 /// </summary>
 public partial class App
 {
+    public string LogFilePath { get; private set; }
+
     [DllImport("kernel32.dll")]
     private static extern bool AttachConsole(int dwProcessId);
 
@@ -74,69 +77,84 @@ public partial class App
         if (!Directory.Exists(UserSettings.Default.RawDataDirectory))
         {
             createMe = true;
-            UserSettings.Default.RawDataDirectory = Path.Combine(UserSettings.Default.OutputDirectory, "Exports");
+            UserSettings.Default.RawDataDirectory = UserSettings.Default.ExportsDirectory;
         }
 
         if (!Directory.Exists(UserSettings.Default.PropertiesDirectory))
         {
             createMe = true;
-            UserSettings.Default.PropertiesDirectory = Path.Combine(UserSettings.Default.OutputDirectory, "Exports");
+            UserSettings.Default.PropertiesDirectory = UserSettings.Default.ExportsDirectory;
         }
 
         if (!Directory.Exists(UserSettings.Default.TextureDirectory))
         {
             createMe = true;
-            UserSettings.Default.TextureDirectory = Path.Combine(UserSettings.Default.OutputDirectory, "Exports");
+            UserSettings.Default.TextureDirectory = UserSettings.Default.ExportsDirectory;
         }
 
         if (!Directory.Exists(UserSettings.Default.AudioDirectory))
         {
             createMe = true;
-            UserSettings.Default.AudioDirectory = Path.Combine(UserSettings.Default.OutputDirectory, "Exports");
+            UserSettings.Default.AudioDirectory = UserSettings.Default.ExportsDirectory;
         }
 
         if (!Directory.Exists(UserSettings.Default.CodeDirectory))
         {
             createMe = true;
-            UserSettings.Default.CodeDirectory = Path.Combine(UserSettings.Default.OutputDirectory, "Exports");
+            UserSettings.Default.CodeDirectory = UserSettings.Default.ExportsDirectory;
         }
 
         if (!Directory.Exists(UserSettings.Default.ModelDirectory))
         {
             createMe = true;
-            UserSettings.Default.ModelDirectory = Path.Combine(UserSettings.Default.OutputDirectory, "Exports");
+            UserSettings.Default.ModelDirectory = UserSettings.Default.ExportsDirectory;
         }
 
         Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FModel"));
-        Directory.CreateDirectory(Path.Combine(UserSettings.Default.OutputDirectory, "Backups"));
-        if (createMe) Directory.CreateDirectory(Path.Combine(UserSettings.Default.OutputDirectory, "Exports"));
-        Directory.CreateDirectory(Path.Combine(UserSettings.Default.OutputDirectory, "Logs"));
+        Directory.CreateDirectory(UserSettings.Default.BackupsDirectory);
+        if (createMe) Directory.CreateDirectory(UserSettings.Default.ExportsDirectory);
+        Directory.CreateDirectory(UserSettings.Default.LogsDirectory);
+        Directory.CreateDirectory(UserSettings.Default.MappingsDirectory);
         CacheManager.EnsureDirectories();
 
 #if DEBUG
-        var filePath = Path.Combine(UserSettings.Default.OutputDirectory, "Logs", $"FModel-Debug-Log-{DateTime.Now:yyyy-MM-dd}.log");
+        LogFilePath = Path.Combine(UserSettings.Default.LogsDirectory, $"FModel-Debug-Log-{DateTime.Now:yyyy-MM-dd}.log");
+
+        var viewerContexts = typeof(Snooper.Hosting.Bridge).Assembly.GetTypes()
+            .Concat(typeof(EditorWindow).Assembly.GetTypes())
+            .Select(type => type.Name)
+            .Append("Snooper")
+            .ToHashSet(StringComparer.Ordinal);
 #else
-        var filePath = Path.Combine(UserSettings.Default.OutputDirectory, "Logs", $"FModel-Log-{DateTime.Now:yyyy-MM-dd}.log");
+        LogFilePath = Path.Combine(UserSettings.Default.LogsDirectory, $"FModel-Log-{DateTime.Now:yyyy-MM-dd}.log");
 #endif
-        const string template1 = "{Timestamp:yyyy-MM-dd HH:mm:ss} [{Level:u3}] {Enriched}: {Message:lj}{NewLine}{Exception}";
+        const string template1 = "{Timestamp:yyyy-MM-dd HH:mm:ss} [{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}";
         const string template2 = "{Timestamp:yyyy-MM-dd HH:mm:ss} [{Level:u3}] [{ClassName}] {ObjectPath}: {Message:lj}{NewLine}{Exception}";
+
         Log.Logger = new LoggerConfiguration()
 #if DEBUG
-            .Enrich.With<SourceEnricher>()
             .MinimumLevel.Verbose()
-#else
-            .Enrich.With<CallerEnricher>()
+#endif
+            .Enrich.FromLogContext()
+            .Enrich.WithProperty("SourceContext", "FModel")
+#if DEBUG
+            .Filter.ByExcluding(e => UserSettings.Default.SuppressViewerLogs && e.Level < LogEventLevel.Fatal &&
+                e.Properties.TryGetValue("SourceContext", out var source) &&
+                source is ScalarValue { Value: string context } &&
+                viewerContexts.Contains(context))
 #endif
             .WriteTo.Logger(lc => lc
                 .Filter.ByExcluding(IsConversionLibrary)
                 .WriteTo.Console(outputTemplate: template1, theme: AnsiConsoleTheme.Literate)
-                .WriteTo.File(outputTemplate: template1, path: filePath, shared: true))
+                .WriteTo.File(outputTemplate: template1, path: LogFilePath, shared: true))
             .WriteTo.Logger(lc => lc
                 .Filter.ByIncludingOnly(IsConversionLibrary)
                 .WriteTo.Console(outputTemplate: template2, theme: AnsiConsoleTheme.Literate)
-                .WriteTo.File(outputTemplate: template2, path: filePath, shared: true))
-            .MinimumLevel.Override("CUE4Parse_Conversion", LogEventLevel.Verbose).WriteTo.Sink(ImGuiSink.Instance)
+                .WriteTo.File(outputTemplate: template2, path: LogFilePath, shared: true))
+            .MinimumLevel.Override("CUE4Parse_Conversion", LogEventLevel.Verbose)
+            .WriteTo.Sink(ImGuiSink.Instance)
             .CreateLogger();
+        CUE4Parse.CUE4ParseLog.UseLogger(Log.Logger);
 
         CacheManager.MigrateLegacyFiles();
         Log.Information("Version {Version} ({CommitId})", Constants.APP_VERSION, Constants.APP_COMMIT_ID);
@@ -154,6 +172,7 @@ public partial class App
         // Save before MCP teardown: Restart() spawns a new process immediately; if Save runs only after
         // await StopAsync(), the new instance can load stale AppSettings.json and ignore game-selector changes.
         UserSettings.Save();
+        SnooperViewModel.Instance.Dispose();
         Log.Information("––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––");
         Log.CloseAndFlush();
         _ = McpRuntime.Instance.StopAsync();

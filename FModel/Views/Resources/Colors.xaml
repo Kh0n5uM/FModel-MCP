@@ -11,12 +11,15 @@
     <SolidColorBrush x:Key="UserDefinedEnumBrush" Color="DarkGoldenrod" />
     <SolidColorBrush x:Key="UserDefinedStructBrush" Color="Tan" />
 
-    <SolidColorBrush x:Key="GroomAssetBrush" Color="RosyBrown " />
+    <SolidColorBrush x:Key="GroomAssetBrush" Color="RosyBrown" />
+    <SolidColorBrush x:Key="GroomBindingAssetBrush" Color="CadetBlue" />
     <SolidColorBrush x:Key="ChaosClothBrush" Color="LightSlateGray" />
     <SolidColorBrush x:Key="CustomizableObjectBrush" Color="DarkRed" />
     <SolidColorBrush x:Key="NaniteDisplacedMeshBrush" Color="ForestGreen" />
 
-    <SolidColorBrush x:Key="MaterialBrush" Color="BurlyWood" />
+    <SolidColorBrush x:Key="MaterialBrush" Color="#40c040" />
+    <SolidColorBrush x:Key="MaterialFunctionBrush" Color="#659f9c"/>
+    <SolidColorBrush x:Key="MaterialParameterBrush" Color="#008000"/>
     <SolidColorBrush x:Key="MaterialEditorBrush" Color="Yellow" />
 
     <SolidColorBrush x:Key="RigBrush" Color="YellowGreen" />
@@ -69,4 +72,5 @@
     <SolidColorBrush x:Key="BatmanBrush" Color="Gold" />
     <SolidColorBrush x:Key="ArcSysBrush" Color="Red" />
     <SolidColorBrush x:Key="NascarBrush" Color="#dd002a" />
+    <SolidColorBrush x:Key="DbdBrush" Color="#8fa1d0"/>
 </ResourceDictionary>

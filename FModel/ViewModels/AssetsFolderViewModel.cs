@@ -60,6 +60,7 @@ public class TreeItem : ViewModel
     }
 
     private string _searchText = string.Empty;
+    private string[] _searchTerms = [];
     public string SearchText
     {
         get => _searchText;
@@ -67,6 +68,7 @@ public class TreeItem : ViewModel
         {
             if (SetProperty(ref _searchText, value))
             {
+                _searchTerms = value.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 RefreshFilters();
             }
         }
@@ -86,7 +88,7 @@ public class TreeItem : ViewModel
                 }
                 else
                 {
-                    _ = OnSelectedCategoryChanged();
+                    ResolveCategoryFilter();
                 }
             }
         }
@@ -104,7 +106,7 @@ public class TreeItem : ViewModel
             // BulkPopulate sorts Folders before this view is created
             _filteredFoldersView ??= new ListCollectionView(Folders)
             {
-                Filter = e => ItemFilter(e, SearchText.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                Filter = HasFilter ? ItemFilter : null
             };
             return _filteredFoldersView;
         }
@@ -131,43 +133,92 @@ public class TreeItem : ViewModel
             Version = vfsEntry.Vfs.Ver;
         }
         PathAtThisPoint = pathHere;
-
-        AssetsList.AssetsView.Filter = o => ItemFilter(o, SearchText.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
+
+    private bool HasFilter => SelectedCategory != EAssetCategory.All || _searchTerms.Length != 0;
 
     private void RefreshFilters()
     {
-        AssetsList.AssetsView.Refresh();
-        FilteredFoldersView?.Refresh();
+        Predicate<object> filter = HasFilter ? ItemFilter : null;
+        UpdateFilter(AssetsList.AssetsView, filter);
+        if (_filteredFoldersView != null) UpdateFilter(_filteredFoldersView, filter);
     }
 
-    private bool ItemFilter(object item, IEnumerable<string> filters)
+    private static void UpdateFilter(ICollectionView view, Predicate<object> filter)
     {
-        var f = filters.ToArray();
-        switch (item)
+        if (view.Filter != filter)
         {
-            case GameFileViewModel entry:
-            {
-                bool matchesSearch = f.Length == 0 || f.All(x => entry.Asset.Name.Contains(x, StringComparison.OrdinalIgnoreCase));
-                bool matchesCategory = SelectedCategory == EAssetCategory.All || entry.AssetCategory.IsOfCategory(SelectedCategory);
-
-                return matchesSearch && matchesCategory;
-            }
-            case TreeItem folder:
-            {
-                bool matchesSearch = f.Length == 0 || f.All(x => folder.Header.Contains(x, StringComparison.OrdinalIgnoreCase));
-                bool matchesCategory = SelectedCategory == EAssetCategory.All;
-
-                return matchesSearch && matchesCategory;
-            }
+            view.Filter = filter;
         }
-        return false;
+        else if (filter != null)
+        {
+            view.Refresh();
+        }
     }
 
-    private async Task OnSelectedCategoryChanged()
+    private bool ItemFilter(object item) => item switch
     {
-        await Task.WhenAll(AssetsList.Assets.Select(asset => asset.ResolveAsync(EResolveCompute.Category)));
-        RefreshFilters();
+        GameFileViewModel entry => (SelectedCategory == EAssetCategory.All || entry.AssetCategory.IsOfCategory(SelectedCategory)) && MatchesSearch(entry.Asset.Name),
+        TreeItem folder => SelectedCategory == EAssetCategory.All && MatchesSearch(folder.Header),
+        _ => false
+    };
+
+    private bool MatchesSearch(string name)
+    {
+        foreach (var term in _searchTerms)
+        {
+            if (!name.Contains(term, StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+
+        return true;
+    }
+
+    private bool _resolvingCategory;
+
+    public void ResolveCategoryFilter()
+    {
+        if (_resolvingCategory || SelectedCategory is EAssetCategory.All)
+            return;
+
+        var assets = AssetsList.Assets.Where(file => file.NeedsResolution(EResolveCompute.Category)).ToArray();
+        if (assets.Length == 0)
+        {
+            RefreshFilters();
+            return;
+        }
+
+        _resolvingCategory = true;
+        var provider = ApplicationService.ApplicationView.CUE4Parse?.Provider;
+        _ = Task.Run(() =>
+        {
+            var interrupted = false;
+            foreach (var asset in assets)
+            {
+                if (_selectedCategory is EAssetCategory.All)
+                {
+                    interrupted = true;
+                    break;
+                }
+                asset.Resolve(EResolveCompute.Category, provider);
+            }
+
+            Application.Current.Dispatcher.InvokeAsync(() =>
+            {
+                _resolvingCategory = false;
+                if (SelectedCategory is EAssetCategory.All)
+                    return;
+
+                if (interrupted)
+                {
+                    ResolveCategoryFilter();
+                }
+                else
+                {
+                    RefreshFilters();
+                }
+            });
+        });
     }
 
     public override string ToString() => $"{Header} | {Folders.Count} Folders | {AssetsList.Assets.Count} Files";
@@ -333,7 +384,7 @@ public class AssetsFolderViewModel : ViewModel
         }
     }
 
-    private static void SortFolders(RangeObservableCollection<TreeItem> folders)
+    private static void SortEntries(RangeObservableCollection<TreeItem> folders)
     {
         if (folders.Count > 1)
         {
@@ -342,7 +393,13 @@ public class AssetsFolderViewModel : ViewModel
 
         foreach (var folder in folders)
         {
-            SortFolders(folder.Folders);
+            // Keep the source ordered so filtering does not sort the same assets on every edit
+            if (folder.AssetsList.Assets.Count > 1)
+            {
+                folder.AssetsList.Assets.ReplaceRange([.. folder.AssetsList.Assets.OrderBy(x => x.Asset.Path, StringComparer.CurrentCulture)]);
+            }
+
+            SortEntries(folder.Folders);
         }
     }
 
@@ -420,7 +477,7 @@ public class AssetsFolderViewModel : ViewModel
                 lastNode?.AssetsList.Add(entry);
             }
 
-            SortFolders(treeItems);
+            SortEntries(treeItems);
 
             Folders.AddRange(treeItems);
             VisibleFolders.AddRange(treeItems);

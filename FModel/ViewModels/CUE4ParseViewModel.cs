@@ -9,8 +9,10 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
 using AdonisUI.Controls;
+using CUE4Parse_Conversion.Exporters;
+using CUE4Parse.UE4.Assets.Exports.Paper2D;
+using CUE4Parse_Conversion.Sounds;
 using CUE4Parse;
 using CUE4Parse.Compression;
 using CUE4Parse.Encryption.Aes;
@@ -49,6 +51,7 @@ using CUE4Parse.UE4.Assets.Exports.Criware;
 using CUE4Parse.UE4.Assets.Exports.Engine;
 using CUE4Parse.UE4.Assets.Exports.Fmod;
 using CUE4Parse.UE4.Assets.Exports.GeometryCollection;
+using CUE4Parse.UE4.Assets.Exports.HairStrands;
 using CUE4Parse.UE4.Assets.Exports.Houdini;
 using CUE4Parse.UE4.Assets.Exports.Material;
 using CUE4Parse.UE4.Assets.Exports.Sound;
@@ -76,9 +79,7 @@ using CUE4Parse.UE4.Shaders;
 using CUE4Parse.UE4.Versions;
 using CUE4Parse.UE4.Wwise;
 using CUE4Parse.Utils;
-using CUE4Parse_Conversion.Exporters;
 using CUE4Parse_Conversion.Dto;
-using CUE4Parse_Conversion.Sounds;
 using EpicManifestParser;
 using EpicManifestParser.UE;
 using FModel.Creator;
@@ -88,11 +89,8 @@ using FModel.Services;
 using FModel.Settings;
 using FModel.Views;
 using FModel.Views.Resources.Controls;
-using FModel.Views.Snooper;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
-using OpenTK.Windowing.Common;
-using OpenTK.Windowing.Desktop;
 using Serilog;
 using SkiaSharp;
 using Svg.Skia;
@@ -112,53 +110,7 @@ public class CUE4ParseViewModel : ViewModel
         RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly HttpClient _chunkClient = ManifestParseOptions.CreateDefaultClient();
-
-    private bool _modelIsOverwritingMaterial;
-    public bool ModelIsOverwritingMaterial
-    {
-        get => _modelIsOverwritingMaterial;
-        set => SetProperty(ref _modelIsOverwritingMaterial, value);
-    }
-
-    private bool _modelIsWaitingAnimation;
-    public bool ModelIsWaitingAnimation
-    {
-        get => _modelIsWaitingAnimation;
-        set => SetProperty(ref _modelIsWaitingAnimation, value);
-    }
-
-    public bool IsSnooperOpen => _snooper is { Exists: true, IsVisible: true };
-    private Snooper _snooper;
-    public Snooper SnooperViewer
-    {
-        get
-        {
-            if (_snooper != null) return _snooper;
-
-            return Application.Current.Dispatcher.Invoke(delegate
-            {
-                var scale = ImGuiController.GetDpiScale();
-                var htz = Snooper.GetMaxRefreshFrequency();
-                return _snooper = new Snooper(
-                    new GameWindowSettings { UpdateFrequency = htz },
-                    new NativeWindowSettings
-                    {
-                        ClientSize = new OpenTK.Mathematics.Vector2i(
-                            Convert.ToInt32(SystemParameters.MaximizedPrimaryScreenWidth * .75 * scale),
-                            Convert.ToInt32(SystemParameters.MaximizedPrimaryScreenHeight * .85 * scale)),
-                        NumberOfSamples = Constants.SAMPLES_COUNT,
-                        WindowBorder = WindowBorder.Resizable,
-                        Flags = ContextFlags.ForwardCompatible,
-                        Profile = ContextProfile.Core,
-                        Vsync = VSyncMode.Adaptive,
-                        APIVersion = new Version(4, 6),
-                        StartVisible = false,
-                        StartFocused = false,
-                        Title = "3D Viewer"
-                    });
-            });
-        }
-    }
+    private string _appliedLocalMappingPath;
 
     public AbstractVfsFileProvider Provider { get; }
     public GameDirectoryViewModel GameDirectory { get; }
@@ -455,70 +407,102 @@ public class CUE4ParseViewModel : ViewModel
             return new JmapTypeMappingsProvider(path);
         }
 
-        return new FileUsmapTypeMappingsProvider(path);
+        return new FileUsmapTypeMappingsProvider(path, StringComparer.Ordinal);
     }
+
+    public void ApplyMappingFile(string path)
+    {
+        var mappings = SelectMappingsProvider(path);
+        var endpoint = UserSettings.Default.CurrentDir.Endpoints[(int) EEndpointType.Mapping];
+        Provider.MappingsContainer = mappings;
+        endpoint.FilePath = path;
+        endpoint.Overwrite = true;
+        _appliedLocalMappingPath = path;
+        LogLoadedMappings(ELog.Information);
+    }
+
+    public bool HasMappingSettingsChanged()
+    {
+        var endpoint = UserSettings.Default.CurrentDir.Endpoints[(int) EEndpointType.Mapping];
+        return !string.Equals(_appliedLocalMappingPath, GetLocalMappingPath(endpoint), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string GetLocalMappingPath(EndpointSettings endpoint) => endpoint.Overwrite && File.Exists(endpoint.FilePath) ? endpoint.FilePath : null;
 
     public Task InitMappings(bool force = false)
     {
-        if (!UserSettings.IsEndpointValid(EEndpointType.Mapping, out var endpoint))
+        var endpoint = UserSettings.Default.CurrentDir.Endpoints[(int) EEndpointType.Mapping];
+        if (GetLocalMappingPath(endpoint) is { } path)
+        {
+            ApplyMappingFile(path);
+            return Task.CompletedTask;
+        }
+
+        if (!endpoint.IsValid)
         {
             Provider.MappingsContainer = null;
+            _appliedLocalMappingPath = null;
             return Task.CompletedTask;
         }
 
         return Task.Run(() =>
         {
             var l = ELog.Information;
-            if (endpoint.Overwrite && File.Exists(endpoint.FilePath))
+            var mappingsProvider = _appliedLocalMappingPath == null ? Provider.MappingsContainer : null;
+
+            // deprecated values
+            if (endpoint.Path == "$.[?(@.meta.compressionMethod=='Oodle')].['url','fileName']") endpoint.Path = "$.[0].['url','fileName']";
+            if (endpoint.Url == "https://fortnitecentral.genxgames.gg/api/v1/mappings")
             {
-                Provider.MappingsContainer = SelectMappingsProvider(endpoint.FilePath);
+                endpoint.Url = "https://uedb.dev/svc/api/v1/fortnite/mappings";
+                endpoint.Path = "$.mappings.ZStandard";
             }
-            else if (endpoint.IsValid)
+
+            var mappingsFolder = CacheManager.MappingsDirectory;
+            var mappings = _apiEndpointView.DynamicApi.GetMappings(CancellationToken.None, endpoint.Url, endpoint.Path);
+            if (mappings is { Length: > 0 })
             {
-                // deprecated values
-                if (endpoint.Path == "$.[?(@.meta.compressionMethod=='Oodle')].['url','fileName']") endpoint.Path = "$.[0].['url','fileName']";
-                if (endpoint.Url == "https://fortnitecentral.genxgames.gg/api/v1/mappings")
+                foreach (var mapping in mappings)
                 {
-                    endpoint.Url = "https://uedb.dev/svc/api/v1/fortnite/mappings";
-                    endpoint.Path = "$.mappings.ZStandard";
-                }
+                    if (!mapping.IsValid) continue;
 
-                var mappingsFolder = CacheManager.MappingsDirectory;
-                var mappings = _apiEndpointView.DynamicApi.GetMappings(CancellationToken.None, endpoint.Url, endpoint.Path);
-                if (mappings is { Length: > 0 })
-                {
-                    foreach (var mapping in mappings)
+                    var mappingPath = Path.Combine(mappingsFolder, mapping.FileName);
+                    if (force || !File.Exists(mappingPath) || new FileInfo(mappingPath).Length == 0)
                     {
-                        if (!mapping.IsValid) continue;
-
-                        var mappingPath = Path.Combine(mappingsFolder, mapping.FileName);
-                        if (force || !File.Exists(mappingPath) || new FileInfo(mappingPath).Length == 0)
-                        {
-                            _apiEndpointView.DownloadFile(mapping.Url, mappingPath);
-                        }
-
-                        Provider.MappingsContainer = SelectMappingsProvider(mappingPath);
-                        break;
+                        _apiEndpointView.DownloadFile(mapping.Url, mappingPath);
                     }
+
+                    mappingsProvider = SelectMappingsProvider(mappingPath);
+                    break;
                 }
+            }
 
-                if (Provider.MappingsContainer == null)
+            if (mappingsProvider == null)
+            {
+                var latestUsmaps = new DirectoryInfo(mappingsFolder).GetFiles("*_oo.usmap");
+                if (latestUsmaps.Length > 0)
                 {
-                    var latestUsmaps = new DirectoryInfo(mappingsFolder).GetFiles("*_oo.usmap");
-                    if (latestUsmaps.Length <= 0) return;
-
                     var latestUsmapInfo = latestUsmaps.OrderBy(f => f.LastWriteTime).Last();
-                    Provider.MappingsContainer = new FileUsmapTypeMappingsProvider(latestUsmapInfo.FullName);
+                    mappingsProvider = new FileUsmapTypeMappingsProvider(latestUsmapInfo.FullName, StringComparer.Ordinal);
                     l = ELog.Warning;
                 }
             }
 
-            if (Provider.MappingsContainer is FileUsmapTypeMappingsProvider m)
-            {
-                Log.Information($"Mappings pulled from '{m.FileName}'");
-                FLogger.Append(l, () => FLogger.Text($"Mappings pulled from '{m.FileName}'", Constants.WHITE, true));
-            }
+            if (GetLocalMappingPath(endpoint) != null) return;
+
+            Provider.MappingsContainer = mappingsProvider;
+            _appliedLocalMappingPath = null;
+            LogLoadedMappings(l);
         });
+    }
+
+    private void LogLoadedMappings(ELog level)
+    {
+        if (Provider.MappingsContainer is FileUsmapTypeMappingsProvider m)
+        {
+            Log.Information($"Mappings pulled from '{m.FileName}'");
+            FLogger.Append(level, () => FLogger.Text($"Mappings pulled from '{m.FileName}'", Constants.WHITE, true));
+        }
     }
 
     public Task VerifyConsoleVariables()
@@ -723,17 +707,14 @@ public class CUE4ParseViewModel : ViewModel
                     break;
                 }
 
-                var showSnooper = false;
                 var exportEmbeddedFiles = HasFlag(bulk, EBulkType.EmbeddedFiles);
                 var start = exportEmbeddedFiles ? 0 : result.InclusiveStart;
                 var end = exportEmbeddedFiles ? result.Package.ExportMapLength : result.ExclusiveEnd;
                 for (var i = start; i < end; i++)
                 {
-                    if (CheckExport(cancellationToken, result.Package, i, ref showSnooper, bulk))
+                    if (CheckExport(cancellationToken, result.Package, i, bulk))
                         break;
                 }
-
-                if (showSnooper) SnooperViewer.Run();
 
                 break;
             }
@@ -1000,7 +981,7 @@ public class CUE4ParseViewModel : ViewModel
 
                 break;
             }
-            case "ustbin" when Provider.Versions.Game is GAME_DeltaForce:
+            case "ustbin" when Provider.Versions.Game is GAME_DeltaForce or GAME_DeltaForceMobile:
             {
                 var archive = entry.CreateReader();
                 var ustbin = new FDeltaStringTable(archive);
@@ -1038,7 +1019,7 @@ public class CUE4ParseViewModel : ViewModel
                 canvas.Translate(-bounds.Left, -bounds.Top);
                 canvas.DrawPicture(svg.Picture);
 
-                TabControl.SelectedTab.AddImage(entry.NameWithoutExtension, false, bitmap, saveTextures, updateUi);
+                TabControl.SelectedTab.AddImage(entry.Name, data, bitmap, saveTextures, updateUi);
 
                 break;
             }
@@ -1299,17 +1280,14 @@ public class CUE4ParseViewModel : ViewModel
         TabControl.SelectedTab.Highlighter = AvalonExtensions.HighlighterSelector(""); // json
         TabControl.SelectedTab.SetDocumentText(JsonConvert.SerializeObject(result.GetDisplayData(), Formatting.Indented), false, false);
 
-        var showSnooper = false;
         for (var i = result.InclusiveStart; i < result.ExclusiveEnd; i++)
         {
-            if (CheckExport(cancellationToken, result.Package, i, ref showSnooper))
+            if (CheckExport(cancellationToken, result.Package, i))
                 break;
         }
-
-        if (showSnooper) SnooperViewer.Run();
     }
 
-    private bool CheckExport(CancellationToken cancellationToken, IPackage pkg, int index, ref bool showSnooper, EBulkType bulk = EBulkType.None) // return true once you want to stop searching for exports
+    private bool CheckExport(CancellationToken cancellationToken, IPackage pkg, int index, EBulkType bulk = EBulkType.None) // return true once you want to stop searching for exports
     {
         var isNone = bulk == EBulkType.None;
         var updateUi = !HasFlag(bulk, EBulkType.Auto);
@@ -1322,6 +1300,11 @@ public class CUE4ParseViewModel : ViewModel
         var dummy = ((AbstractUePackage) pkg).ConstructObject(pointer.Class, pkg);
         switch (dummy)
         {
+            case not null when isNone && SnooperViewModel.Instance.TryDeliver(pointer.Object.Value):
+            {
+                // the viewer asked for this kind of asset and took it
+                return true;
+            }
             case UObject when HasFlag(bulk, EBulkType.EmbeddedFiles):
             {
                 if (EmbeddedFilesDto.Supports(dummy) && new EmbeddedFilesDto(pointer.Object.Value).Files.Count > 0)
@@ -1348,6 +1331,34 @@ public class CUE4ParseViewModel : ViewModel
                 TabControl.SelectedTab.Highlighter = AvalonExtensions.HighlighterSelector("lua");
                 TabControl.SelectedTab.SetDocumentText(luaScript.Code, false, false);
                 return true;
+            }
+            case UPaperSprite when (isNone || saveTextures) && pointer.Object.Value is UPaperSprite paperSprite:
+            {
+                if (saveTextures)
+                {
+                    SaveExport(paperSprite);
+                }
+
+                if (updateUi)
+                {
+                    TabControl.SelectedTab.AddImage(paperSprite, false, true);
+                }
+
+                return false;
+            }
+            case UPaperFlipbook when (isNone || saveTextures) && pointer.Object.Value is UPaperFlipbook paperFlipbook:
+            {
+                if (saveTextures)
+                {
+                    SaveExport(paperFlipbook);
+                }
+
+                if (updateUi)
+                {
+                    TabControl.SelectedTab.AddImage(paperFlipbook, false, true);
+                }
+
+                return false;
             }
             case UTexture when (isNone || saveTextures) && pointer.Object.Value is UTexture texture:
             {
@@ -1417,7 +1428,7 @@ public class CUE4ParseViewModel : ViewModel
                     }
                 }
 
-                TabControl.SelectedTab.AddImage(sourceFile.SubstringAfterLast('/'), false, bitmap, false, updateUi);
+                TabControl.SelectedTab.AddImage(Path.GetFileName(sourceFile) ?? svgasset.Name + ".svg", data, bitmap, false, updateUi);
                 return false;
             }
             case UBiomesMaskTextureData when (isNone || saveTextures) && pointer.Object.Value is UBiomesMaskTextureData biomes && biomes.MaskData is { } maskData:
@@ -1657,47 +1668,22 @@ public class CUE4ParseViewModel : ViewModel
                 return false;
             }
             case UWorld when isNone && UserSettings.Default.PreviewWorlds:
-            // case UBlueprintGeneratedClass when isNone && UserSettings.Default.PreviewWorlds && TabControl.SelectedTab.ParentExportType switch
-            // {
-            //     "JunoBuildInstructionsItemDefinition" => true,
-            //     "JunoBuildingSetAccountItemDefinition" => true,
-            //     "JunoBuildingPropAccountItemDefinition" => true,
-            //     _ => false
-            // }:
-            case UPaperSprite when isNone && UserSettings.Default.PreviewMaterials:
+            case UBlueprintGeneratedClass when isNone && UserSettings.Default.PreviewWorlds:
+            case UPaperTileMap when isNone && UserSettings.Default.PreviewWorlds && Provider.Versions.Game is GAME_DeadByDaylight:
             case UStaticMesh when isNone && UserSettings.Default.PreviewStaticMeshes:
             case UIRMesh when isNone && UserSettings.Default.PreviewStaticMeshes:
             case UHoudiniStaticMesh when isNone && UserSettings.Default.PreviewStaticMeshes:
             case UGeometryCollection when isNone && UserSettings.Default.PreviewStaticMeshes:
             case USkinnedAsset when isNone && UserSettings.Default.PreviewSkeletalMeshes:
             case USkeleton when isNone && UserSettings.Default.SaveSkeletonAsMesh:
-            case UMaterialInstance when isNone && UserSettings.Default.PreviewMaterials && !ModelIsOverwritingMaterial &&
-                                        !(Provider.ProjectName.Equals("FortniteGame", StringComparison.OrdinalIgnoreCase) &&
-                                          (pkg.Name.Contains("/MI_OfferImages/", StringComparison.OrdinalIgnoreCase) ||
-                                           pkg.Name.Contains("/RenderSwitch_Materials/", StringComparison.OrdinalIgnoreCase) ||
-                                           pkg.Name.Contains("/MI_BPTile/", StringComparison.OrdinalIgnoreCase))):
+            case UAnimationAsset when isNone && UserSettings.Default.PreviewAnimations:
+            case UMaterialInterface when isNone && UserSettings.Default.PreviewMaterials &&
+                                         !(Provider.ProjectName.Equals("FortniteGame", StringComparison.OrdinalIgnoreCase) &&
+                                           (pkg.Name.Contains("/MI_OfferImages/", StringComparison.OrdinalIgnoreCase) ||
+                                            pkg.Name.Contains("/RenderSwitch_Materials/", StringComparison.OrdinalIgnoreCase) ||
+                                            pkg.Name.Contains("/MI_BPTile/", StringComparison.OrdinalIgnoreCase))):
             {
-                if (SnooperViewer.TryLoadExport(cancellationToken, dummy, pointer.Object))
-                    showSnooper = true;
-                return true;
-            }
-            case UIRMeshComponent when isNone && UserSettings.Default.PreviewStaticMeshes:
-            {
-                if (SnooperViewer.TryLoadExport(cancellationToken, dummy, pointer.Object))
-                    showSnooper = true;
-                return false;
-            }
-            case UMaterialInstance when isNone && ModelIsOverwritingMaterial && pointer.Object.Value is UMaterialInstance m:
-            {
-                SnooperViewer.Renderer.Swap(m);
-                showSnooper = true;
-                return true;
-            }
-            case UAnimSequenceBase when isNone && UserSettings.Default.PreviewAnimations || ModelIsWaitingAnimation:
-            {
-                // animate all animations using their specified skeleton or when we explicitly asked for a loaded model to be animated (ignoring whether we wanted to preview animations)
-                SnooperViewer.Renderer.Animate(pointer.Object.Value);
-                showSnooper = true;
+                SnooperViewModel.Instance.Load(pointer.Object.Value, cancellationToken);
                 return true;
             }
             case UStaticMesh when HasFlag(bulk, EBulkType.Meshes):
@@ -1705,13 +1691,16 @@ public class CUE4ParseViewModel : ViewModel
             case UHoudiniStaticMesh when HasFlag(bulk, EBulkType.Meshes):
             case UGeometryCollection when HasFlag(bulk, EBulkType.Meshes):
             case USkinnedAsset when HasFlag(bulk, EBulkType.Meshes):
+            case UGroomAsset when HasFlag(bulk, EBulkType.Meshes):
             case USkeleton when UserSettings.Default.SaveSkeletonAsMesh && HasFlag(bulk, EBulkType.Meshes):
             // case UMaterialInterface when HasFlag(bulk, EBulkType.Materials):
             case UAnimationAsset when HasFlag(bulk, EBulkType.Animations):
             case UWorld when HasFlag(bulk, EBulkType.Worlds):
+            case UBlueprintGeneratedClass when HasFlag(bulk, EBulkType.Worlds):
+            case UPaperTileMap when HasFlag(bulk, EBulkType.Worlds) && Provider.Versions.Game is GAME_DeadByDaylight:
             {
                 SaveExport(pointer.Object.Value);
-                return true;
+                return false;
             }
             default:
             {

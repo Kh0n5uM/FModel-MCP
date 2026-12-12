@@ -135,13 +135,16 @@ public enum EAssetCategory : uint
         NaniteDisplacedMesh = Mesh + 4,
         GeometryCollection = Mesh + 5,
         ChaosClothAsset = Mesh + 6,
+        GroomAsset = Mesh + 7,
     Texture = AssetCategoryExtensions.CategoryBase + (3 << 16),
+        AnimatedTexture = Texture + 1,
     Materials = AssetCategoryExtensions.CategoryBase + (4 << 16),
         Material = Materials + 1,
         MaterialEditorData = Materials + 2,
         MaterialFunction = Materials + 3,
         MaterialFunctionEditorData = Materials + 4,
         MaterialParameterCollection = Materials + 5,
+        PhysicalMaterial = Materials + 6,
     Animation = AssetCategoryExtensions.CategoryBase + (5 << 16),
         Skeleton = Animation + 1,
         Rig = Animation + 2,
@@ -155,8 +158,7 @@ public enum EAssetCategory : uint
         CurveBase = Data + 2,
         PhysicsAsset = Data + 3,
         ObjectRedirector = Data + 4,
-        PhysicalMaterial = Data + 5,
-        ByteCode = Data + 6,
+        ByteCode = Data + 5,
     Media = AssetCategoryExtensions.CategoryBase + (8 << 16),
         Audio = Media + 1,
         Video = Media + 2,
@@ -173,6 +175,7 @@ public enum EAssetCategory : uint
         ArcSys = GameSpecific + 6,
         GothamKnights = GameSpecific + 7,
         Nascar = GameSpecific + 8,
+        DeadByDaylight = GameSpecific + 9,
     Proprietary = AssetCategoryExtensions.CategoryBase + (11 << 16),
         Flash = Proprietary + 1
 }
@@ -184,6 +187,7 @@ public enum EAssetFamily
     Wwise,
     FMod,
     Houdini,
+    Paper2D,
 }
 
 public enum EUnluacMode
@@ -196,4 +200,11 @@ public enum EExplorerViewMode
 {
     Grid,
     List
+}
+
+public enum EExplorerPreviewMode
+{
+    None,
+    MeshesOnHover,
+    All
 }
